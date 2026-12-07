@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
         vm = VmImpl(app.store, app.wg)
         vm.iranDirect = Saved.prefs(this).getBoolean("iran_direct", true)
         vm.sortByPing = Saved.prefs(this).getBoolean("sort_by_ping", true)
+        vm.usageChart = Saved.prefs(this).getBoolean("usage_chart", true)
         vm.autoPingMin = Saved.prefs(this).getInt("auto_ping_min", 0)
         vm.autoAnyIp = Saved.prefs(this).getBoolean("auto_any_ip", false)
         try {
@@ -154,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 // the snackbar is not there yet right after start
                 if (silent) kotlinx.coroutines.delay(4000)
                 try {
-                    val r = withContext(Dispatchers.IO) { Update.latest(Regex("^v\\d"), ".apk", updateProxy()) }
+                    val r = withContext(Dispatchers.IO) { Update.viaVpn(updateProxy()) { p -> Update.latest(Regex("^v\\d"), ".apk", p) } }
                     if (r != null && Update.newer(r.version, BuildConfig.VERSION_NAME)) {
                         updateRel = r
                         updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
@@ -178,12 +179,13 @@ class MainActivity : ComponentActivity() {
                 return
             }
             updatePct = 0
+            updateNote = if (updateProxy() != null) "دانلود از راه VPN…" else "دانلود مستقیم (VPN خاموش است)…"
             lifecycleScope.launch {
                 try {
                     val f = java.io.File(java.io.File(cacheDir, "updates"), "X1-${r.version}.apk")
                     withContext(Dispatchers.IO) {
                         f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
-                        Update.download(r, f, updateProxy()) { p -> runOnUiThread { updatePct = p } }
+                        Update.viaVpn(updateProxy()) { px -> Update.download(r, f, px) { p -> runOnUiThread { updatePct = p } } }
                     }
                     val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -360,6 +362,11 @@ class MainActivity : ComponentActivity() {
         override fun changeSortByPing(on: Boolean) {
             sortByPing = on
             Saved.prefs(this@MainActivity).edit().putBoolean("sort_by_ping", on).apply()
+        }
+
+        override fun changeUsageChart(on: Boolean) {
+            usageChart = on
+            Saved.prefs(this@MainActivity).edit().putBoolean("usage_chart", on).apply()
         }
 
         override fun changeAutoPing(min: Int) {

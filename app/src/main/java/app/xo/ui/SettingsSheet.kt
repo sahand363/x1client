@@ -105,6 +105,20 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                 )
             }
             Gap(14)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+                    .border(1.dp, if (vm.usageChart) Xo.Violet.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+                    .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("چارت مصرف هفتگی ساب‌ها", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Switch(vm.usageChart, { vm.changeUsageChart(it) }, colors = switchColors(Xo.Violet))
+                }
+                Gap(4)
+                Text(if (vm.usageChart) "روشن: زیر نام هر ساب، مصرف ۷ روز اخیر به‌صورت ستون‌های کوچک (دانلود بنفش، آپلود طلایی روی آن). امروز سمت چپ است." else "خاموش: فقط حجم مصرفی و روزهای مانده نشان داده می‌شود.", color = Xo.Soft, fontSize = 12.sp)
+            }
+            Gap(14)
             KillSwitchCard()
             Gap(14)
             AutoPingCard(vm)

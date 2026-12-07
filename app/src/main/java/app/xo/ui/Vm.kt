@@ -42,6 +42,8 @@ abstract class Vm {
     var iranDirect by mutableStateOf(true)
     /** Settings: order each ribbon's configs by ping (best first, no answer last). */
     var sortByPing by mutableStateOf(true)
+    /** 0.5.5: the 7-day usage chart on each sub (settings). */
+    var usageChart by mutableStateOf(true)
     /** 0.4.8 Settings: ping the connected ribbon every this many minutes and move to the fastest; 0 = off. */
     var autoPingMin by mutableIntStateOf(0)
     /** 0.4.8 Settings: the auto-ping may move to a config with another exit IP (off: same exit IP only). */
@@ -90,6 +92,8 @@ abstract class Vm {
     abstract fun changeIranDirect(on: Boolean)
     /** Saves the sort-by-ping setting; lists re-order at once, nothing reconnects. */
     abstract fun changeSortByPing(on: Boolean)
+    /** 0.5.5: shows or hides the usage chart on the subs. */
+    abstract fun changeUsageChart(on: Boolean)
     /** 0.4.8: saves the auto-ping interval (0 = off). */
     abstract fun changeAutoPing(min: Int)
     /** 0.4.8: saves whether the auto-ping may move to another exit IP. */

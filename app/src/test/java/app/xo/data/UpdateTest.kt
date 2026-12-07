@@ -31,4 +31,12 @@ class UpdateTest {
         assertEquals("0.3.0", Update.pick(json, Regex("^win-v\\d"), ".msi")!!.version)
         assertNull(Update.pick(json, Regex("^win-v\\d"), ".exe"))
     }
+
+    @Test fun viaVpnFallsBackStraight() {
+        val socks = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", 1))
+        val seen = mutableListOf<java.net.Proxy?>()
+        val r = Update.viaVpn(socks) { p -> seen += p; if (p != null) throw java.io.IOException("vpn down") else "ok" }
+        assertEquals("ok", r); assertEquals(listOf(socks, null), seen)
+        assertEquals("x", Update.viaVpn(null) { p -> assertNull(p); "x" })
+    }
 }

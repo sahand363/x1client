@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import app.xo.data.Cfg
 import app.xo.data.Links
 import app.xo.data.Geo
+import app.xo.data.PingSort
 import app.xo.data.Pinger
 import app.xo.data.Ribbon
 import app.xo.data.Store
@@ -157,25 +158,26 @@ abstract class Vm {
         return Pinger.Target(t.id, host, 0, Pinger.Mode.UDP)
     }
 
+    /** Last order shown per ribbon and tab ("ribbonId|tab" -> config ids); kept while a test runs. */
+    private val shownOrder = HashMap<String, List<String>>()
+
     /**
      * The order a ribbon's configs are shown in on a tab ([vpn] = the VPN tab).
-     * Sort-by-ping off, or a ping round of this ribbon still running on this
-     * tab: the subscription's own order, so the list never jumps mid-test.
-     * Otherwise: configs measured on this tab first, best ping first; configs
-     * that gave no answer ([Pinger.FAIL]) last; ones never measured on this
-     * tab keep their subscription order in between. The sort is stable.
+     * Sort-by-ping off: the subscription's own order. Otherwise configs
+     * measured on this tab first, best ping first; configs that gave no answer
+     * ([Pinger.FAIL]) last; ones never measured on this tab keep their
+     * subscription order in between (stable sort, [PingSort]).
+     * While any config of the ribbon is being tested (ping-all or one tapped
+     * chip) the order last shown is kept, so the list never jumps mid-test,
+     * not even back to the subscription order; it re-sorts once the test ends.
      */
     fun displayConfigs(r: Ribbon, vpn: Boolean): List<Cfg> {
         if (!sortByPing) return r.configs
         val tab = if (vpn) 1 else 0
+        val key = "${r.id}|$tab"
         fun ms(c: Cfg): Int? = if (pingTab[c.id] == tab) pings[c.id] else null
-        if (r.configs.any { ms(it) == TESTING }) return r.configs
-        return r.configs.sortedWith(
-            compareBy(
-                { c: Cfg -> when { ms(c) == null -> 1; ms(c) == Pinger.FAIL -> 2; else -> 0 } },
-                { c: Cfg -> ms(c)?.takeIf { it >= 0 } ?: Int.MAX_VALUE }
-            )
-        )
+        if (r.configs.any { ms(it) == TESTING }) return PingSort.keep(r.configs, shownOrder[key])
+        return PingSort.order(r.configs, ::ms).also { list -> shownOrder[key] = list.map { it.id } }
     }
 
     /**
@@ -212,4 +214,3 @@ abstract class Vm {
 
     companion object { const val TESTING = -2 }
 }
-

@@ -191,4 +191,3 @@ private fun LearnedSites(vm: Vm) {
         Text("$n سایت فراموش می‌شود و دوباره از داخل تونل یاد گرفته می‌شود.", color = Xo.Soft, fontSize = 13.sp)
     }
 }
-

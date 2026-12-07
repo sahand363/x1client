@@ -105,6 +105,10 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                 )
             }
             Gap(14)
+            KillSwitchCard()
+            Gap(14)
+            AutoPingCard(vm)
+            Gap(14)
             LearnedSites(vm)
             Gap(14)
             Overrides(vm)
@@ -189,5 +193,107 @@ private fun LearnedSites(vm: Vm) {
     }
     if (ask) XoDialog("پاک کردن سایت‌های یادگرفته؟", { ask = false }, "پاک کردن", { ask = false; vm.clearLearned() }, danger = true) {
         Text("$n سایت فراموش می‌شود و دوباره از داخل تونل یاد گرفته می‌شود.", color = Xo.Soft, fontSize = 13.sp)
+    }
+}
+
+/** 0.4.8: timed ping of the connected ribbon, moving to the fastest config. */
+@Composable
+private fun AutoPingCard(vm: Vm) {
+    val on = vm.autoPingMin > 0
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (on) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
+    ) {
+        Text("پینگ خودکار و رفتن روی سریع‌ترین", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Gap(8)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(0 to "خاموش", 2 to "۲ دقیقه", 5 to "۵ دقیقه", 10 to "۱۰ دقیقه", 20 to "۲۰ دقیقه").forEachIndexed { i, (m, label) ->
+                if (i > 0) Spacer(Modifier.width(6.dp))
+                Pill(label, vm.autoPingMin == m, Modifier.weight(1f)) { vm.changeAutoPing(m) }
+            }
+        }
+        Gap(6)
+        Text(
+            if (on)
+                "هر ${vm.autoPingMin} دقیقه، وقتی VPN وصل است، همه‌ی کانفیگ‌های همان ریبون پینگ می‌شوند، دوباره مرتب می‌شوند و اگر کانفیگی واضحاً سریع‌تر باشد (دست‌کم ۳۰ میلی‌ثانیه و ۲۰٪) یا کانفیگ فعلی جواب ندهد، بدون قطع شدن روی آن می‌رود. تا وقتی X1 باز است (یا در برنامه‌های اخیر مانده) کار می‌کند. پینگ‌ها مثل «پینگ همه» از آی‌پی واقعی گوشی به سرورها می‌روند."
+            else "خاموش: فقط وقتی خودتان «پینگ همه» را بزنید پینگ گرفته می‌شود.",
+            color = Xo.Soft, fontSize = 12.sp
+        )
+        if (on) {
+            Gap(10)
+            Row(Modifier.fillMaxWidth()) {
+                Pill("فقط همان آی‌پی خروجی", !vm.autoAnyIp, Modifier.weight(1f)) { vm.changeAutoAnyIp(false) }
+                Spacer(Modifier.width(6.dp))
+                Pill("هر آی‌پی در همین ریبون", vm.autoAnyIp, Modifier.weight(1f)) { vm.changeAutoAnyIp(true) }
+            }
+            Gap(6)
+            Text(
+                if (!vm.autoAnyIp)
+                    "فقط بین کانفیگ‌هایی می‌چرخد که از همان آی‌پی خروجی بیرون می‌آیند (مثلاً کانفیگ وارپ یا سرور دیگر کنار گذاشته می‌شود). کانفیگی که آی‌پی‌اش هنوز معلوم نیست یک بار امتحان می‌شود و اگر آی‌پی دیگری داشت، همان لحظه برمی‌گردد."
+                else "روی سریع‌ترین کانفیگ همین ریبون می‌رود، حتی اگر آی‌پی خروجی‌اش فرق کند.",
+                color = Xo.Soft, fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text, color = if (selected) Xo.Teal else Xo.Soft, fontSize = 11.sp, maxLines = 1,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.clip(RoundedCornerShape(50))
+            .background(if (selected) Xo.Teal.copy(alpha = 0.14f) else Xo.Card)
+            .border(1.dp, if (selected) Xo.Teal.copy(alpha = 0.6f) else Xo.Line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(vertical = 7.dp)
+    )
+}
+
+/**
+ * 0.4.9 (issue #1, finding 1): if the Xray core or its process dies, Android
+ * closes the tunnel and traffic goes out directly. An app cannot hold a
+ * tunnel after its own process died; Android's "Always-on VPN" with "Block
+ * connections without VPN" can, so this card points there and shows whether
+ * it is on (Android tells a running VPN, from Android 10).
+ */
+@Composable
+private fun KillSwitchCard() {
+    val ctx = LocalContext.current
+    val xs by app.xo.xray.Xray.status.collectAsState()
+    val known = xs.on && android.os.Build.VERSION.SDK_INT >= 29
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (known && xs.lockdown) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
+    ) {
+        Text("قطع اینترنت وقتی VPN قطع است (Kill switch)", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Gap(6)
+        Text(
+            "اگر موتور VPN ناگهان بسته شود، اندروید تونل را می‌بندد و ترافیک با آی‌پی واقعی شما می‌رود. جلوی این را فقط خود اندروید می‌گیرد: در تنظیمات VPN، کنار X1 روی چرخ‌دنده بزنید و «Always-on VPN» و «Block connections without VPN» را روشن کنید. از آن به بعد وقتی X1 وصل نیست، اینترنت گوشی بسته است.",
+            color = Xo.Soft, fontSize = 12.sp
+        )
+        Gap(6)
+        Text(
+            when {
+                !xs.on -> "وضعیت وقتی VPN وصل است اینجا معلوم می‌شود."
+                !known -> "این نسخه‌ی اندروید وضعیت را به برنامه نمی‌گوید."
+                xs.lockdown -> "روشن است: اگر VPN قطع شود، چیزی بیرون نمی‌رود."
+                else -> "خاموش است: اگر VPN قطع شود، ترافیک بدون VPN می‌رود."
+            },
+            color = if (known && xs.lockdown) Xo.Teal else if (known) Xo.Bad else Xo.Soft, fontSize = 12.sp, fontWeight = FontWeight.Medium
+        )
+        Gap(8)
+        Text(
+            "باز کردن تنظیمات VPN اندروید", color = Xo.Teal, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                try {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }
+            }.padding(vertical = 4.dp)
+        )
     }
 }

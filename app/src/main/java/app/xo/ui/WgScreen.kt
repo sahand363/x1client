@@ -147,6 +147,8 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
     var del by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val endpoint = remember(t.conf) { app.xo.data.Links.wgEndpoint(t.conf) }
+    // 0.4.9 (issue #1, finding 5): a file that is not a full tunnel, or has no DNS, leaks
+    val leak = remember(t.conf) { app.xo.data.WgCheck.check(t.conf).warning() }
     val ping = vm.pings[t.id]
     val accent = LocalAccent.current.color
     XoCard(accent = if (up) accent else null) {
@@ -166,6 +168,17 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
                         DropdownMenuItem({ Text("تغییر نام") }, { menu = false; rename = true })
                         DropdownMenuItem({ Text("دیدن فایل") }, { menu = false; show = true })
                         DropdownMenuItem({ Text("حذف", color = Xo.Bad) }, { menu = false; del = true })
+                    }
+                }
+            }
+            if (leak != null) {
+                Gap(8)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(leak, color = Xo.Bad, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    SmallBtn("اصلاح", Xo.Bad) {
+                        vm.store.setTunnelConf(t.id, app.xo.data.WgCheck.fix(t.conf))
+                        vm.toast(if (up) "اصلاح شد؛ برای اثر، تونل را یک بار خاموش و روشن کنید" else "اصلاح شد: همه‌ی ترافیک و DNS از تونل می‌رود")
                     }
                 }
             }
@@ -215,6 +228,7 @@ fun Vm.addWg(name: String, text: String): Boolean {
     val err = Wg.check(conf)
     if (err != null) { toast("فایل وایرگارد درست نیست: $err"); return false }
     store.addTunnel(n, conf)
-    toast("تونل اضافه شد")
+    val leak = app.xo.data.WgCheck.check(conf).warning()
+    toast(if (leak == null) "تونل اضافه شد" else "تونل اضافه شد. $leak (دکمه‌ی «اصلاح» روی کارت تونل)")
     return true
 }

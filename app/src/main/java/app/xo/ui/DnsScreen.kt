@@ -335,6 +335,8 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
                     )
                 }
                 if (!vpn && r.entries.isNotEmpty()) Chip("تحریم‌شکن")
+                // 0.4.9 (issue #1, finding 6): the sub's body (every config's credentials) travels in clear
+                if (r.sub.startsWith("http://", ignoreCase = true)) Chip("ساب بدون رمزنگاری", Xo.Bad)
                 Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Xo.Soft)
                 Box {
                     Icon(Icons.Filled.MoreVert, "گزینه‌ها", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))
@@ -441,6 +443,11 @@ fun AddRibbonDialog(vm: Vm, close: () -> Unit) {
         Field(name, { name = it }, "نام (اختیاری)", hint)
         Gap(10)
         Field(sub, { sub = it }, "لینک ساب (اختیاری)", "https://…/sub/…", ltr = true)
+        if (sub.trim().startsWith("http://", ignoreCase = true)) {
+            Gap(6)
+            // 0.4.9 (issue #1, finding 6)
+            Text("این ساب بدون رمزنگاری (http) است: هر کسی سر راه (اپراتور، وای‌فای، مودم) می‌تواند همه‌ی کانفیگ‌ها و رمزهایش را ببیند. اگر پنل HTTPS دارد، از لینک https استفاده کنید.", color = Xo.Bad, fontSize = 12.sp)
+        }
         Gap(6)
         Text("بدون لینک، یک ریبون خالی برای کانفیگ‌های دستی ساخته می‌شود.", color = Xo.Dim, fontSize = 12.sp)
         Gap(4)

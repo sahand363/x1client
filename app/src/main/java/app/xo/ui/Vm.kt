@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.xo.data.AutoSwitch
 import app.xo.data.Cfg
 import app.xo.data.Links
 import app.xo.data.Geo
@@ -15,7 +16,14 @@ import app.xo.data.Ribbon
 import app.xo.data.Store
 import app.xo.data.WgTun
 import app.xo.wg.Wg
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withPermit
 
 /** What the screens need from the activity. */
@@ -31,6 +39,12 @@ abstract class Vm {
     var iranDirect by mutableStateOf(true)
     /** Settings: order each ribbon's configs by ping (best first, no answer last). */
     var sortByPing by mutableStateOf(true)
+    /** 0.4.8 Settings: ping the connected ribbon every this many minutes and move to the fastest; 0 = off. */
+    var autoPingMin by mutableIntStateOf(0)
+    /** 0.4.8 Settings: the auto-ping may move to a config with another exit IP (off: same exit IP only). */
+    var autoAnyIp by mutableStateOf(false)
+    /** 0.4.8: config id -> the exit IP it was seen to come out on (learned while connected). */
+    val exitIps = HashMap<String, String>()
     /** id -> ms; Pinger.FAIL for no answer, TESTING while it runs. */
     val pings = mutableStateMapOf<String, Int>()
     /** id -> tab whose ping is in [pings] (0 DNS, 1 VPN): the two tabs measure different things. */
@@ -62,6 +76,12 @@ abstract class Vm {
     abstract fun changeIranDirect(on: Boolean)
     /** Saves the sort-by-ping setting; lists re-order at once, nothing reconnects. */
     abstract fun changeSortByPing(on: Boolean)
+    /** 0.4.8: saves the auto-ping interval (0 = off). */
+    abstract fun changeAutoPing(min: Int)
+    /** 0.4.8: saves whether the auto-ping may move to another exit IP. */
+    abstract fun changeAutoAnyIp(on: Boolean)
+    /** 0.4.8: remembers (and saves) the exit IP [cfgId] came out on. */
+    abstract fun rememberExit(cfgId: String, ip: String)
     /** Saves the "always VPN" / "always direct" lists; a running VPN reconnects with them. */
     abstract fun changeOverrides(alwaysVpn: String, alwaysDirect: String)
     /** 0.4.4: turns learning Iranian sites on/off; a running VPN reconnects. */
@@ -201,6 +221,99 @@ abstract class Vm {
         val ts = store.state.value.tunnels
         ts.forEach { pings[it.id] = TESTING }
         launch { Pinger.many(ts.map { wgTarget(it) }, pingGate) { id, ms -> pings[id] = ms } }
+    }
+
+    /**
+     * 0.4.8: pings every config of [r] the way the VPN tab does and returns
+     * when all are done (the list re-sorts then). A config whose test was cut
+     * short counts as no answer, so the list never stays frozen.
+     */
+    suspend fun pingRibbonVpnNow(r: Ribbon) = coroutineScope {
+        r.configs.forEach { pings[it.id] = TESTING; pingTab[it.id] = 1 }
+        r.configs.map { c ->
+            async {
+                try {
+                    pings[c.id] = pingGate.withPermit { pingVpn(c) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    pings[c.id] = Pinger.FAIL
+                } finally {
+                    if (pings[c.id] == TESTING) pings[c.id] = Pinger.FAIL
+                }
+                Unit
+            }
+        }.awaitAll()
+    }
+
+    /** Waits until the VPN is up on [cfgId] with its SOCKS port; false after 25 s or if it went off. */
+    private suspend fun waitVpnOn(cfgId: String): Boolean = withTimeoutOrNull(25_000) {
+        // give the switch a moment to start before an "off" counts as a failure
+        delay(1500)
+        val st = app.xo.xray.Xray.status.first { (it.on && it.cfgId == cfgId && it.socksPort > 0) || !it.active }
+        st.on
+    } ?: false
+
+    /**
+     * 0.4.8: one auto-ping round. Pings the connected config's ribbon, then
+     * moves to the fastest config if it is clearly faster
+     * ([AutoSwitch.better]). Same exit IP only (unless [autoAnyIp]): a config
+     * whose exit IP is not known yet is tried, its exit IP checked through the
+     * new tunnel, and the VPN goes back at once if it differs (the config is
+     * remembered and not tried again). Switching is make-before-break, so
+     * nothing leaks in between. At most three tries per round.
+     */
+    suspend fun autoPingRound() {
+        val xs = app.xo.xray.Xray.status.value
+        if (!xs.on || vpnBusy) return
+        val r = store.cfg(xs.cfgId)?.first ?: return
+        if (r.configs.size < 2) return
+        pingRibbonVpnNow(r)
+        val now = app.xo.xray.Xray.status.value
+        // the user switched, disconnected or turned it off meanwhile: leave it alone
+        if (!now.on || now.cfgId != xs.cfgId || vpnBusy || autoPingMin <= 0) return
+        val cur = xs.cfgId
+        val curIp = exitIps[cur] ?: (if (now.socksPort > 0) Geo.viaSocks(now.socksPort)?.ip else null)?.also { rememberExit(cur, it) }
+        val all = r.configs.filter { app.xo.xray.XrayConfig.problem(it.raw) == null }
+            .map { AutoSwitch.Cand(it.id, pings[it.id] ?: Pinger.FAIL, exitIps[it.id]) }
+        val curMs = pings[cur]
+        for (cand in AutoSwitch.candidates(all, cur, curIp, autoAnyIp).take(3)) {
+            if (!AutoSwitch.better(curMs, cand.ms)) break
+            val c = store.cfg(cand.id)?.second ?: continue
+            switchVpn(c.id)
+            if (!waitVpnOn(c.id)) { switchVpn(cur); waitVpnOn(cur); continue }
+            val st = app.xo.xray.Xray.status.value
+            val ip = Geo.viaSocks(st.socksPort)?.ip
+            if (ip != null) rememberExit(c.id, ip)
+            if (!autoAnyIp && ip != curIp) {
+                // another exit IP (or it could not be checked): back to where we were
+                switchVpn(cur); waitVpnOn(cur); continue
+            }
+            store.selectVpn(c.id)
+            toast("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)")
+            return
+        }
+    }
+
+    /**
+     * 0.4.8: the timer behind the auto-ping setting. Runs while X1 is open
+     * (the activity), only while the VPN tab is connected; a new connection
+     * waits a full interval before its first round.
+     */
+    fun startAutoPing() = launch {
+        var last = System.currentTimeMillis()
+        var lastCfg = ""
+        while (true) {
+            delay(15_000)
+            val xs = app.xo.xray.Xray.status.value
+            val t = System.currentTimeMillis()
+            if (autoPingMin <= 0 || !xs.on || vpnBusy) { last = t; lastCfg = xs.cfgId; continue }
+            if (xs.cfgId != lastCfg) { last = t; lastCfg = xs.cfgId; continue }
+            if (t - last < autoPingMin * 60_000L) continue
+            try { autoPingRound() } catch (e: CancellationException) { throw e } catch (_: Throwable) {}
+            last = System.currentTimeMillis()
+            lastCfg = app.xo.xray.Xray.status.value.cfgId
+        }
     }
 
     /** Live ping of the connection that is on, and where it comes out. */

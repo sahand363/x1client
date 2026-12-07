@@ -178,6 +178,11 @@ class Store(ctx: Context) {
         s.copy(tunnels = s.tunnels.map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it })
     }
 
+    /** 0.4.9: replaces a tunnel's .conf (the one-tap leak fix). */
+    fun setTunnelConf(id: String, conf: String) = edit { s ->
+        s.copy(tunnels = s.tunnels.map { if (it.id == id) it.copy(conf = conf.trim() + "\n") else it })
+    }
+
     fun deleteTunnel(id: String) = edit { s -> s.copy(tunnels = s.tunnels.filterNot { it.id == id }) }
 
     /** Fetches a ribbon's subscription and syncs its WireGuard configs. Returns how many were added. */

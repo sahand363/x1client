@@ -66,7 +66,10 @@ object Xray {
             remote = null; bound = null
             waiting.values.forEach { it.complete(Bundle().apply { putString("err", "dead") }) }
             waiting.clear()
-            val next = XrayStatus.afterProcessDeath(_status.value)
+            val was = _status.value
+            val next = XrayStatus.afterProcessDeath(was)
+            // 0.4.9: a session that was up is gone without the user turning it off
+            if (was.on) app.xo.Alerts.vpnDropped(app, was.lockdown)
             if (next != _status.value) {
                 _status.value = next
                 XrayIpc.writeStatusFile(app, next)
@@ -79,6 +82,7 @@ object Xray {
             when (intent.action) {
                 XrayIpc.ACTION_STATUS -> {
                     val s = XrayStatus.fromJson(intent.getStringExtra(XrayIpc.EXTRA))
+                    if (s.on) app.xo.Alerts.clear(context)
                     _status.value = s
                     if (s.active) main.post { bind() }
                 }

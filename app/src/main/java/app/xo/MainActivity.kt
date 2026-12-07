@@ -96,9 +96,16 @@ class MainActivity : ComponentActivity() {
         vm = VmImpl(app.store, app.wg)
         vm.iranDirect = Saved.prefs(this).getBoolean("iran_direct", true)
         vm.sortByPing = Saved.prefs(this).getBoolean("sort_by_ping", true)
+        vm.autoPingMin = Saved.prefs(this).getInt("auto_ping_min", 0)
+        vm.autoAnyIp = Saved.prefs(this).getBoolean("auto_any_ip", false)
+        try {
+            val j = org.json.JSONObject(Saved.prefs(this).getString("exit_ips", "{}") ?: "{}")
+            j.keys().forEach { k -> vm.exitIps[k] = j.getString(k) }
+        } catch (_: Exception) {}
         if (Build.VERSION.SDK_INT >= 33) notifAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
         val crash = try { Crash.take(this) } catch (_: Throwable) { null }
         lifecycleScope.launch { try { vm.wg.sync() } catch (_: Throwable) {} }
+        vm.startAutoPing()
         setContent { XoTheme { Root(vm, crash, onExit = ::exitAll) } }
     }
 
@@ -288,6 +295,25 @@ class MainActivity : ComponentActivity() {
         override fun changeSortByPing(on: Boolean) {
             sortByPing = on
             Saved.prefs(this@MainActivity).edit().putBoolean("sort_by_ping", on).apply()
+        }
+
+        override fun changeAutoPing(min: Int) {
+            autoPingMin = min
+            Saved.prefs(this@MainActivity).edit().putInt("auto_ping_min", min).apply()
+        }
+
+        override fun changeAutoAnyIp(on: Boolean) {
+            autoAnyIp = on
+            Saved.prefs(this@MainActivity).edit().putBoolean("auto_any_ip", on).apply()
+        }
+
+        override fun rememberExit(cfgId: String, ip: String) {
+            if (cfgId.isEmpty() || ip.isEmpty() || exitIps[cfgId] == ip) return
+            exitIps[cfgId] = ip
+            // only configs that still exist are kept
+            val ids = store.state.value.ribbons.flatMap { r -> r.configs.map { it.id } }.toSet()
+            exitIps.keys.retainAll(ids)
+            Saved.prefs(this@MainActivity).edit().putString("exit_ips", org.json.JSONObject(exitIps as Map<*, *>).toString()).apply()
         }
 
         override fun changeOverrides(alwaysVpn: String, alwaysDirect: String) {

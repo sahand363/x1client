@@ -162,9 +162,10 @@ object Geo {
     suspend fun lookup(ip: String = "", proxy: java.net.Proxy? = null): Place? = withContext(Dispatchers.IO) {
         if (ip.isNotEmpty()) cache[ip]?.let { return@withContext it }
         // own address: the IPv4 one (the server picks IPv6 for a dual-stack site when it has it).
-        // ip-api.com and api.ipify.org answer only over IPv4; ipwho.is also has IPv6.
-        val p = if (ip.isEmpty()) ipapi("", proxy) ?: ipv4(proxy)?.let { v4 -> ipwho(v4, proxy) ?: Place(v4, "", "") } ?: ipwho("", proxy)
-            else ipwho(ip, proxy) ?: ipapi(ip, proxy)
+        // api.ipify.org answers only over IPv4; ipwho.is also has IPv6.
+        // 0.4.9 (issue #1, finding 7): HTTPS only; the plain-HTTP ip-api.com lookup is gone.
+        val p = if (ip.isEmpty()) ipv4(proxy)?.let { v4 -> ipwho(v4, proxy) ?: Place(v4, "", "") } ?: ipwho("", proxy)
+            else ipwho(ip, proxy)
         if (p != null && ip.isNotEmpty()) cache[ip] = p
         p
     }
@@ -195,10 +196,4 @@ object Geo {
         return Place(j.optString("ip"), cc, fa(cc, j.optString("country")))
     }
 
-    private fun ipapi(ip: String, proxy: java.net.Proxy?): Place? {
-        val j = get("http://ip-api.com/json/$ip?fields=status,query,country,countryCode", proxy) ?: return null
-        if (j.optString("status") != "success") return null
-        val cc = j.optString("countryCode")
-        return Place(j.optString("query"), cc, fa(cc, j.optString("country")))
-    }
 }

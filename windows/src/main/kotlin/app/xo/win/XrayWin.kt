@@ -581,14 +581,16 @@ object XrayWin {
      * model keeps it on that adapter). X1's VPN: through a throwaway Xray
      * bound to the real adapter, because the kill switch lets only xray.exe
      * out past the TUN. [block] gets the proxy (or null) and the source address (or null).
+     * [proxy] (0.5.1): the throwaway Xray under WireGuard too, for what cannot
+     * bind a source address itself (an HTTP fetch of a sub).
      */
-    fun <T> direct(block: (java.net.Proxy?, java.net.InetAddress?) -> T): T {
+    fun <T> direct(proxy: Boolean = false, block: (java.net.Proxy?, java.net.InetAddress?) -> T): T {
         if (!tunnelUp()) return block(null, null)
         val c = directIface() ?: return block(null, null)
         val src = c.iface.addrs.firstOrNull { it.matches(Regex("""\d+\.\d+\.\d+\.\d+""")) && !it.startsWith("169.254.") }
             ?.let { try { java.net.InetAddress.getByName(it) } catch (_: Exception) { null } }
         val vpn = status.value.let { it.on || it.starting || it.blocked }
-        if (!vpn || !available()) return block(null, src)
+        if ((!vpn && !proxy) || !available()) return block(null, src)
         val port = freePort()
         val cfg = File.createTempFile("x1-direct-", ".json", Paths.data)
         var p: Process? = null

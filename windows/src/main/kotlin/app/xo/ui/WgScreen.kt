@@ -69,7 +69,6 @@ fun WgScreen(vm: Vm) {
 
     Column {
         SectionTitle("تونل‌های وایرگارد") {
-            if (st.tunnels.isNotEmpty()) { SmallBtn("پینگ همه") { vm.pingTunnels() }; Spacer(Modifier.width(8.dp)) }
             Box {
                 RoundIcon(Icons.Filled.Add, "افزودن", { menu = true })
                 DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
@@ -138,7 +137,6 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
     val endpoint = remember(t.conf) { app.xo.data.Links.wgEndpoint(t.conf) }
     // 0.2.0 (Android 0.4.9, issue #1 finding 5): a file that is not a full tunnel, or has no DNS, leaks
     val leak = remember(t.conf) { app.xo.data.WgCheck.check(t.conf).warning() }
-    val ping = vm.pings[t.id]
     val accent = LocalAccent.current.color
     XoCard(accent = if (up) accent else null) {
         Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
@@ -149,7 +147,8 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
                     Text(t.name, color = Xo.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(endpoint, color = Xo.Soft, fontSize = 12.sp, maxLines = 1)
                 }
-                PingChip(ping) { vm.pingTunnel(t) }; Spacer(Modifier.width(4.dp))
+                // 0.5.2: no ping until connected; then WireGuard's own, through the tunnel
+                if (up) { PingChip(vm.liveMs) { vm.pingTunnel(t) }; Spacer(Modifier.width(4.dp)) }
                 Switch(up, { on -> if (on) vm.startWg(t) else vm.stopWg() }, enabled = !busy, colors = switchColors())
                 Box {
                     Icon(Icons.Filled.MoreVert, "گزینه‌ها", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))

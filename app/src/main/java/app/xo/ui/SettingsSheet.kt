@@ -112,6 +112,8 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
             LearnedSites(vm)
             Gap(14)
             Overrides(vm)
+            Gap(14)
+            UpdateCard(vm)
             Gap(18)
             Text(
                 "X1 $app" + if (core.isNotEmpty()) "  ·  $core" else "", color = Xo.Dim, fontSize = 11.sp,
@@ -295,5 +297,31 @@ private fun KillSwitchCard() {
                 }
             }.padding(vertical = 4.dp)
         )
+    }
+}
+
+/** 0.5.0: "check for updates" and install the new version from this repo's GitHub releases. */
+@Composable
+private fun UpdateCard(vm: Vm) {
+    val rel = vm.updateRel
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (rel != null) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("به‌روزرسانی X1", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            when {
+                vm.updatePct >= 0 -> Text("${vm.updatePct}٪", color = Xo.Teal, fontSize = 13.sp)
+                rel != null -> SmallBtn("نصب ${rel.version}", Xo.Teal) { vm.installUpdate() }
+                else -> SmallBtn(if (vm.updateBusy) "…" else "بررسی", Xo.Teal) { if (!vm.updateBusy) vm.checkUpdate(silent = false) }
+            }
+        }
+        if (vm.updateNote.isNotEmpty()) {
+            Gap(4)
+            Text(vm.updateNote, color = Xo.Soft, fontSize = 12.sp)
+        }
+        Gap(4)
+        Text("نسخه‌ی تازه از صفحه‌ی Releases گیت‌هاب X1 دانلود می‌شود و نصب‌کننده‌ی اندروید آن را روی همین نسخه نصب می‌کند (تنظیمات و ساب‌ها می‌مانند). بار اول اندروید اجازه‌ی «نصب برنامه‌های ناشناس» برای X1 را می‌پرسد.", color = Xo.Dim, fontSize = 11.sp)
     }
 }

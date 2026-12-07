@@ -14,6 +14,7 @@ import app.xo.data.PingSort
 import app.xo.data.Pinger
 import app.xo.data.Ribbon
 import app.xo.data.Store
+import app.xo.data.Update
 import app.xo.data.WgTun
 import app.xo.wg.Wg
 import kotlinx.coroutines.CancellationException
@@ -45,6 +46,17 @@ abstract class Vm {
     var autoAnyIp by mutableStateOf(false)
     /** 0.4.8: config id -> the exit IP it was seen to come out on (learned while connected). */
     val exitIps = HashMap<String, String>()
+    /** 0.5.0: a newer release found on GitHub (null: none, or not checked yet) */
+    var updateRel by mutableStateOf<Update.Rel?>(null)
+    /** 0.5.0: download progress 0..100, or -1 when not downloading */
+    var updatePct by mutableIntStateOf(-1)
+    var updateBusy by mutableStateOf(false)
+    /** 0.5.0: one line under the update card (up to date, an error, what is new) */
+    var updateNote by mutableStateOf("")
+    /** 0.5.0: looks for a newer APK on GitHub; [silent]: say nothing when there is none or it fails. */
+    abstract fun checkUpdate(silent: Boolean)
+    /** 0.5.0: downloads [updateRel] and hands it to Android's installer. */
+    abstract fun installUpdate()
     /** id -> ms; Pinger.FAIL for no answer, TESTING while it runs. */
     val pings = mutableStateMapOf<String, Int>()
     /** id -> tab whose ping is in [pings] (0 DNS, 1 VPN): the two tabs measure different things. */

@@ -320,6 +320,9 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
     var addCfg by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf(false) }
     var delCfg by remember { mutableStateOf<Cfg?>(null) }
+    // 0.5.0: long press (or right click) on a config: share it (QR, copy) or delete it
+    var cfgMenu by remember { mutableStateOf<Cfg?>(null) }
+    var share by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     XoCard {
@@ -341,7 +344,8 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
                 Box {
                     Icon(Icons.Filled.MoreVert, "گزینه‌ها", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))
                     DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
-                        DropdownMenuItem({ Text("تغییر نام") }, { menu = false; rename = true })
+                        DropdownMenuItem({ Text("ویرایش (نام و لینک ساب)") }, { menu = false; rename = true })
+                        DropdownMenuItem({ Text(if (r.sub.isNotBlank()) "اشتراک‌گذاری ساب" else "اشتراک‌گذاری کانفیگ‌ها") }, { menu = false; share = true })
                         DropdownMenuItem({ Text("پینگ همه") }, { menu = false; open = true; vm.pingRibbon(r.id, vpn) })
                         if (r.sub.isNotBlank()) DropdownMenuItem({ Text("به‌روزرسانی ساب") }, { menu = false; scope.launch { vm.refresh(r.id) } })
                         DropdownMenuItem({ Text("افزودن کانفیگ دستی") }, { menu = false; addCfg = true })
@@ -370,7 +374,7 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
                                 .background(if (isSel) accent.copy(alpha = 0.10f) else Xo.Card)
                                 .combinedClickable(onClick = {
                                     if (usable) onSelect(c) else vm.toast(why ?: "این کانفیگ در VPN کار نمی‌کند")
-                                }, onLongClick = { delCfg = c })
+                                }, onLongClick = { cfgMenu = c })
                                 .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -411,10 +415,42 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
     }
 
     if (rename) {
+        // 0.5.0: the sub link can be changed too (a new link from the panel replaces the old one)
+        val ctx = LocalContext.current
         var name by remember { mutableStateOf(r.name) }
-        XoDialog("نام ریبون", { rename = false }, "ذخیره", { vm.store.renameRibbon(r.id, name); rename = false }) {
+        var link by remember { mutableStateOf(r.sub) }
+        XoDialog("ویرایش ریبون", { rename = false }, "ذخیره", {
+            val l = link.trim()
+            if (l.isNotEmpty() && !l.startsWith("http")) { vm.toast("لینک ساب باید با http شروع شود"); return@XoDialog }
+            if (vm.store.editRibbon(r.id, name, l)) vm.launch { vm.refresh(r.id) }
+            rename = false
+        }) {
             Field(name, { name = it }, "نام", "خالی بماند: یک شماره")
+            Gap(10)
+            Field(link, { link = it }, "لینک ساب", "https://…/sub/…", ltr = true)
+            if (link.trim().startsWith("http://", ignoreCase = true)) {
+                Gap(6)
+                Text("این ساب بدون رمزنگاری (http) است؛ اگر پنل HTTPS دارد، از لینک https استفاده کنید.", color = Xo.Bad, fontSize = 12.sp)
+            }
+            Gap(4)
+            Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                link = clip(ctx).trim()
+            }.padding(6.dp))
+            Gap(4)
+            Text(
+                if (r.sub.isBlank()) "با گذاشتن لینک، این ریبون دستی به ساب تبدیل می‌شود و کانفیگ‌های ساب جای کانفیگ‌های فعلی را می‌گیرند."
+                else "با لینک تازه، ساب همان لحظه دریافت می‌شود و کانفیگ‌هایش جای قبلی‌ها را می‌گیرند. خالی کردن لینک، ریبون را دستی می‌کند و کانفیگ‌ها می‌مانند.",
+                color = Xo.Dim, fontSize = 12.sp
+            )
         }
+    }
+    if (share) {
+        val text = if (r.sub.isNotBlank()) r.sub else r.configs.joinToString("\n") { it.raw }
+        if (text.isBlank()) { share = false; vm.toast("این ریبون کانفیگی ندارد") }
+        else ShareDialog(vm, r.name, text) { share = false }
+    }
+    cfgMenu?.let { c ->
+        ShareDialog(vm, c.name, c.raw, onDelete = { cfgMenu = null; delCfg = c }) { cfgMenu = null }
     }
     if (addCfg) AddConfigDialog(vm, r.id, vpn) { addCfg = false }
     if (del) XoDialog("حذف «${r.name}»؟", { del = false }, "حذف", { vm.store.deleteRibbon(r.id); del = false }, danger = true) {
@@ -633,6 +669,38 @@ fun MiniBar(title: String, on: Boolean, busy: Boolean, ms: Int?, onPing: () -> U
                         size = androidx.compose.ui.geometry.Size(size.width - 2 * w, size.height - 2 * w), style = st)
                     drawLine(c, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.45f), w, androidx.compose.ui.graphics.StrokeCap.Round)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 0.5.0: a config link or a sub link to pass on: a QR code (when it is short
+ * enough to scan), copy, the system share sheet; [onDelete] adds a delete button
+ * (the long press on a config used to go straight to delete).
+ */
+@Composable
+fun ShareDialog(vm: Vm, title: String, text: String, onDelete: (() -> Unit)? = null, close: () -> Unit) {
+    val ctx = LocalContext.current
+    XoDialog(title, close, "کپی", {
+        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("X1", text))
+        vm.toast("کپی شد"); close()
+    }, dismiss = "بستن") {
+        if (text.length <= Qr.MAX) QrImage(text, Modifier.fillMaxWidth())
+        else Text("برای QR خیلی بلند است؛ کپی کنید.", color = Xo.Soft, fontSize = 12.sp)
+        Gap(8)
+        Text(
+            text.take(400) + if (text.length > 400) " …" else "", color = Xo.Dim, fontSize = 11.sp, maxLines = 4,
+            style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+        )
+        Gap(10)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onDelete != null) SmallBtn("حذف", Xo.Bad) { onDelete() }
+            Spacer(Modifier.width(8.dp))
+            SmallBtn("اشتراک…") {
+                try {
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title))
+                } catch (_: Exception) {}
             }
         }
     }

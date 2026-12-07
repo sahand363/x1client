@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import app.xo.data.Update
 import app.xo.data.Cfg
 import app.xo.data.Ribbon
 import app.xo.data.Store
@@ -106,6 +107,12 @@ class MainActivity : ComponentActivity() {
         val crash = try { Crash.take(this) } catch (_: Throwable) { null }
         lifecycleScope.launch { try { vm.wg.sync() } catch (_: Throwable) {} }
         vm.startAutoPing()
+        // 0.5.0: a quiet look for a new version, at most once a day
+        val lastCheck = Saved.prefs(this).getLong("update_check", 0)
+        if (System.currentTimeMillis() - lastCheck > 24 * 3600_000L) {
+            Saved.prefs(this).edit().putLong("update_check", System.currentTimeMillis()).apply()
+            vm.checkUpdate(silent = true)
+        }
         setContent { XoTheme { Root(vm, crash, onExit = ::exitAll) } }
     }
 
@@ -130,6 +137,61 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class VmImpl(override val store: Store, override val wg: Wg) : Vm() {
+        /** 0.5.0: GitHub through the VPN when it is on (X1 itself is outside its own tunnel). */
+        private fun updateProxy(): java.net.Proxy? {
+            val xs = Xray.status.value
+            return if (xs.on && xs.socksPort > 0) java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", xs.socksPort)) else null
+        }
+
+        override fun checkUpdate(silent: Boolean) {
+            if (updateBusy) return
+            updateBusy = true
+            if (!silent) updateNote = ""
+            lifecycleScope.launch {
+                // the snackbar is not there yet right after start
+                if (silent) kotlinx.coroutines.delay(4000)
+                try {
+                    val r = withContext(Dispatchers.IO) { Update.latest(Regex("^v\\d"), ".apk", updateProxy()) }
+                    if (r != null && Update.newer(r.version, BuildConfig.VERSION_NAME)) {
+                        updateRel = r
+                        updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
+                        if (silent) toast("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید")
+                    } else if (!silent) updateNote = "X1 به‌روز است (${BuildConfig.VERSION_NAME})"
+                } catch (e: Exception) {
+                    if (!silent) updateNote = "بررسی نشد: ${e.message ?: e.javaClass.simpleName}"
+                } finally { updateBusy = false }
+            }
+        }
+
+        override fun installUpdate() {
+            val r = updateRel ?: return
+            if (updatePct >= 0) return
+            // Android 8+: X1 needs "install unknown apps" once
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                toast("اجازه‌ی «نصب برنامه‌های ناشناس» را برای X1 روشن کنید و دوباره «نصب» را بزنید")
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+                return
+            }
+            updatePct = 0
+            lifecycleScope.launch {
+                try {
+                    val f = java.io.File(java.io.File(cacheDir, "updates"), "X1-${r.version}.apk")
+                    withContext(Dispatchers.IO) {
+                        f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
+                        Update.download(r, f, updateProxy()) { p -> runOnUiThread { updatePct = p } }
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                    updateNote = "نصب‌کننده‌ی اندروید باز شد"
+                } catch (e: Exception) {
+                    updateNote = "دانلود نشد: ${e.message ?: e.javaClass.simpleName}"
+                } finally { updatePct = -1 }
+            }
+        }
+
         /** A failure inside a connect or ping shows its text instead of closing the app. */
         private val onError = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
             dnsBusy = false; vpnBusy = false
@@ -375,7 +437,7 @@ private fun Root(vm: Vm, crash: String?, onExit: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     // app version, small and quiet, always left-to-right
                     Text(
-                        "v" + app.xo.BuildConfig.VERSION_NAME, color = Xo.Dim, fontSize = 10.sp,
+                        "v" + BuildConfig.VERSION_NAME, color = Xo.Dim, fontSize = 10.sp,
                         style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                         modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Xo.Line, RoundedCornerShape(50))
                             .padding(horizontal = 7.dp, vertical = 1.dp)

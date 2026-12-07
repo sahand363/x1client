@@ -107,6 +107,9 @@ class MainActivity : ComponentActivity() {
         val crash = try { Crash.take(this) } catch (_: Throwable) { null }
         lifecycleScope.launch { try { vm.wg.sync() } catch (_: Throwable) {} }
         vm.startAutoPing()
+        // 0.5.3: pings kept across screens and restarts; usage of each sub kept fresh
+        vm.keepPings(Saved.prefs(this).getString("pings", "{}")) { Saved.prefs(this).edit().putString("pings", it).apply() }
+        vm.startUsage()
         // 0.5.0: a quiet look for a new version, at most once a day
         val lastCheck = Saved.prefs(this).getLong("update_check", 0)
         if (System.currentTimeMillis() - lastCheck > 24 * 3600_000L) {

@@ -10,6 +10,7 @@ import app.xo.data.AutoSwitch
 import app.xo.data.Cfg
 import app.xo.data.Links
 import app.xo.data.Geo
+import app.xo.data.PingCache
 import app.xo.data.PingSort
 import app.xo.data.Pinger
 import app.xo.data.Ribbon
@@ -23,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withPermit
@@ -134,7 +136,8 @@ abstract class Vm {
     suspend fun refresh(id: String) {
         try {
             val n = store.refresh(id)
-            toast(if (n > 0) "ساب به‌روز شد؛ $n تونل وایرگارد به تب وایرگارد اضافه شد" else "ساب به‌روز شد")
+            val how = if (store.lastOther) "ساب از راه وی‌پی‌ان به‌روز شد" else "ساب به‌روز شد"
+            toast(if (n > 0) "$how؛ $n تونل وایرگارد به تب وایرگارد اضافه شد" else how)
         } catch (e: Exception) {
             toast(e.message ?: "ساب دریافت نشد")
         }
@@ -174,20 +177,42 @@ abstract class Vm {
         }
     }
 
-    /** 0.4.4: re-pings one WireGuard tunnel (a tap on its ping chip). */
-    fun pingTunnel(t: WgTun) {
-        if (pings[t.id] == TESTING) return
-        pings[t.id] = TESTING
-        launch {
-            val ms = try { pingGate.withPermit { Pinger.one(wgTarget(t)) } } catch (e: Throwable) { pings[t.id] = Pinger.FAIL; throw e }
-            pings[t.id] = ms
+    /**
+     * 0.5.2: only the connected tunnel has a ping, and it is WireGuard's own:
+     * the live line's number, measured through the tunnel. A tap measures it again.
+     */
+    fun pingTunnel(t: WgTun) { if (wg.status.value.upId == t.id) liveTick++ }
+
+    /**
+     * 0.5.3: the pings survive a restart (and, on Android, the screen being
+     * rebuilt): [saved] is what [save] got last time; every change is saved again.
+     */
+    fun keepPings(saved: String?, save: (String) -> Unit) = launch {
+        PingCache.decode(saved).forEach { (id, v) ->
+            if (id !in pings) { pings[id] = v.first; pingTab[id] = v.second }
+        }
+        androidx.compose.runtime.snapshotFlow { pings.toMap() }.collectLatest { p ->
+            delay(1500)
+            val ids = store.state.value.ribbons.flatMap { r -> r.configs.map { it.id } }.toSet()
+            save(PingCache.encode(p, HashMap(pingTab), ids))
         }
     }
 
-    private fun wgTarget(t: WgTun): Pinger.Target {
-        val ep = Links.wgEndpoint(t.conf)
-        val host = if (ep.startsWith("[")) ep.substringAfter('[').substringBefore(']') else ep.substringBeforeLast(':')
-        return Pinger.Target(t.id, host, 0, Pinger.Mode.UDP)
+    /** 0.5.3: sub ids whose usage was asked for lately (some servers send none). */
+    private val usageAsked = HashMap<String, Long>()
+
+    /** 0.5.3: keeps each sub's traffic and days left fresh: every 3 hours, quietly. */
+    fun startUsage() = launch {
+        while (true) {
+            val now = System.currentTimeMillis()
+            store.state.value.ribbons.filter { it.sub.isNotBlank() }.forEach { r ->
+                val last = maxOf(r.usage.at, usageAsked[r.id] ?: 0)
+                if (now - last < 3 * 3600_000L) return@forEach
+                usageAsked[r.id] = now
+                try { store.refreshUsage(r.id) } catch (e: CancellationException) { throw e } catch (_: Throwable) {}
+            }
+            delay(20 * 60_000L)
+        }
     }
 
     /** Last order shown per ribbon and tab ("ribbonId|tab" -> config ids); kept while a test runs. */
@@ -228,12 +253,6 @@ abstract class Vm {
         return if (ms == Int.MIN_VALUE) Pinger.one(Pinger.target(c)) else ms
     }
 
-
-    fun pingTunnels() {
-        val ts = store.state.value.tunnels
-        ts.forEach { pings[it.id] = TESTING }
-        launch { Pinger.many(ts.map { wgTarget(it) }, pingGate) { id, ms -> pings[id] = ms } }
-    }
 
     /**
      * 0.4.8: pings every config of [r] the way the VPN tab does and returns

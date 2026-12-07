@@ -353,6 +353,8 @@ fun RibbonCard(vm: Vm, r: Ribbon, selected: String, onSelect: (Cfg) -> Unit, acc
                     }
                 }
             }
+            // 0.5.3: traffic, days left and the last 7 days, when the sub's server sends them
+            if (r.usage.known) UsageStrip(r.usage, accent, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp))
             AnimatedVisibility(open) {
                 Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
                     val wgN = vm.store.state.collectAsState().value.tunnels.count { it.ribbon == r.id }

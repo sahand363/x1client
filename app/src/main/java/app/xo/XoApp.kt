@@ -28,6 +28,11 @@ class XoApp : Application() {
         store = Store(this)
         wg = Wg(this)
         app.xo.xray.Xray.init(this, store)
+        // 0.5.1: X1 stays outside its own tunnels, so a filtered sub server is tried again through the running Xray VPN
+        store.other = { fetch ->
+            val xs = app.xo.xray.Xray.status.value
+            if (xs.on && xs.socksPort > 0) fetch(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", xs.socksPort))) else null
+        }
         // 0.4.6: a screen hang (ANR) is saved with where it stuck, and shown on the next start
         Crash.watchHangs(this)
         // a crash or a forced stop left Private DNS changed: put it back

@@ -8,7 +8,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
-import app.xo.data.WgSelf
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
@@ -73,12 +72,8 @@ class WgService : Service() {
         val b = be()
         try { current?.let { b.setState(it, Tunnel.State.DOWN, null) } } catch (_: Exception) {}
         current = null; upId = ""
-        // 0.5.0: X1 itself stays outside the tunnel, so its pings measure the phone's own way to each server
-        val cfg = try {
-            Config.parse(BufferedReader(StringReader(WgSelf.exclude(conf, packageName))))
-        } catch (_: Exception) {
-            Config.parse(BufferedReader(StringReader(conf)))
-        }
+        // 0.5.2: X1 stays inside its WireGuard tunnel (0.5.0 left it out), so the live ping is WireGuard's own
+        val cfg = Config.parse(BufferedReader(StringReader(conf)))
         // interface names: letters, digits, _=+.- and at most 15 chars
         val tun = Tun("xo" + id.filter { it.isLetterOrDigit() }.take(10))
         b.setState(tun, Tunnel.State.UP, cfg)

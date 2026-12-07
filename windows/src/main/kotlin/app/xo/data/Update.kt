@@ -66,6 +66,13 @@ object Update {
     }
 
     /** The newest release for this platform, or null; throws when GitHub cannot be reached. Blocking. */
+    /**
+     * 0.5.4: through the VPN when one is on ([proxy] = its SOCKS), else
+     * straight; if the VPN way fails, once more straight.
+     */
+    fun <T> viaVpn(proxy: java.net.Proxy?, block: (java.net.Proxy?) -> T): T =
+        if (proxy == null) block(null) else try { block(proxy) } catch (e: Exception) { block(null) }
+
     fun latest(tag: Regex, ext: String, proxy: java.net.Proxy? = null): Rel? {
         val c = open(API, proxy)
         try {

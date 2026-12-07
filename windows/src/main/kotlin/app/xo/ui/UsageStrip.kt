@@ -21,11 +21,11 @@ import app.xo.data.Usage
 
 /**
  * 0.5.3: a sub's traffic and days left in one small line, and under it the
- * last 7 days as paired bars (download full colour, upload faint), about a
- * fingertip tall. Shown only when the server sends subscription-userinfo.
+ * last 7 days as one stacked column a day (download violet, upload gold);
+ * the chart can be turned off in settings (0.5.5). Shown only when the server sends subscription-userinfo.
  */
 @Composable
-fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier) {
+fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Boolean = true) {
     val today = Usage.today()
     val week = u.week(today)
     val left = u.daysLeft()
@@ -52,23 +52,28 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier) {
                     size = Size(size.width * f, size.height), cornerRadius = CornerRadius(2f, 2f))
             }
         }
-        if (week.any { it != null }) {
-            Spacer(Modifier.height(5.dp))
-            val max = week.filterNotNull().maxOfOrNull { maxOf(it.first, it.second) }?.coerceAtLeast(1) ?: 1
-            Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+        if (chart && week.any { it != null }) {
+            Spacer(Modifier.height(4.dp))
+            val max = week.filterNotNull().maxOfOrNull { it.first + it.second }?.coerceAtLeast(1) ?: 1
+            // 0.5.5: one wide column a day, download (violet) at the bottom and
+            // upload (gold) on top of it, about half a fingertip tall
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
                 val slot = size.width / 7f
-                val bar = (slot * 0.28f).coerceAtMost(7.dp.toPx())
+                val w = slot * 0.72f
+                val r = CornerRadius(3f, 3f)
                 week.forEachIndexed { i, d ->
                     // oldest on the right, today on the left (reads right to left)
-                    val cx = size.width - slot * (i + 0.5f)
-                    if (d == null) {
-                        drawRoundRect(Xo.Line, Offset(cx - bar, size.height - 2f), Size(bar * 2 + 2f, 2f))
+                    val x = size.width - slot * (i + 1) + (slot - w) / 2
+                    val a = if (i == week.lastIndex) 1f else 0.75f
+                    if (d == null || d.first + d.second <= 0) {
+                        drawRoundRect(Xo.Line, Offset(x, size.height - 2f), Size(w, 2f), r)
                         return@forEachIndexed
                     }
-                    fun h(v: Long) = if (v <= 0) 2f else (size.height * v / max).coerceAtLeast(2f)
-                    val hd = h(d.second); val hu = h(d.first)
-                    drawRoundRect(accent, Offset(cx + 1f, size.height - hd), Size(bar, hd), CornerRadius(2f, 2f))
-                    drawRoundRect(accent.copy(alpha = 0.4f), Offset(cx - bar - 1f, size.height - hu), Size(bar, hu), CornerRadius(2f, 2f))
+                    val total = (size.height * (d.first + d.second) / max).coerceAtLeast(2f)
+                    val hd = total * d.second / (d.first + d.second)
+                    val hu = total - hd
+                    if (hu > 0f) drawRoundRect(Xo.Gold.copy(alpha = a), Offset(x, size.height - total), Size(w, hu + r.x), r)
+                    drawRoundRect(Xo.Violet.copy(alpha = a), Offset(x, size.height - hd), Size(w, hd), r)
                 }
             }
         }

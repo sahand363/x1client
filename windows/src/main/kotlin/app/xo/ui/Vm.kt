@@ -60,6 +60,8 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     var blockQuic by mutableStateOf(Prefs.app.getBoolean("block_quic", true))
     /** Settings: order each ribbon's configs by ping (best first, no answer last). */
     var sortByPing by mutableStateOf(Prefs.app.getBoolean("sort_by_ping", true))
+    /** 0.2.6: the 7-day usage chart on each sub (settings). */
+    var usageChart by mutableStateOf(Prefs.app.getBoolean("usage_chart", true))
     /** 0.2.0 (Android 0.4.8) Settings: ping the connected ribbon every this many minutes and move to the fastest; 0 = off. */
     var autoPingMin by mutableIntStateOf(Prefs.app.getLong("auto_ping_min", 0).toInt())
     /** 0.2.0 Settings: the auto-ping may move to a config with another exit IP (off: same exit IP only). */
@@ -599,6 +601,12 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         Prefs.app.putBoolean("sort_by_ping", on)
     }
 
+    /** 0.2.6: shows or hides the usage chart on the subs. */
+    fun changeUsageChart(on: Boolean) {
+        usageChart = on
+        Prefs.app.putBoolean("usage_chart", on)
+    }
+
     /** Saves the kill switch setting; a running VPN restarts with it. */
     fun changeKillSwitch(on: Boolean) {
         killSwitch = on
@@ -644,7 +652,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
             // the snackbar is not there yet right after start
                 if (silent) kotlinx.coroutines.delay(4000)
                 try {
-                val r = withContext(Dispatchers.IO) { app.xo.data.Update.latest(Regex("^win-v\\d"), ".msi") }
+                val r = withContext(Dispatchers.IO) { app.xo.data.Update.viaVpn(updateProxy()) { p -> app.xo.data.Update.latest(Regex("^win-v\\d"), ".msi", p) } }
                 if (r != null && app.xo.data.Update.newer(r.version, app.xo.win.Version.NAME)) {
                     updateRel = r
                     updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
@@ -665,12 +673,13 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         val r = updateRel ?: return
         if (updatePct >= 0) return
         updatePct = 0
+        updateNote = if (updateProxy() != null) "دانلود از راه VPN…" else "دانلود مستقیم (VPN خاموش است)…"
         launch {
             try {
                 val f = java.io.File(java.io.File(Paths.data, "updates"), "X1-windows-${r.version}.msi")
                 withContext(Dispatchers.IO) {
                     f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
-                    app.xo.data.Update.download(r, f) { p -> updatePct = p }
+                    app.xo.data.Update.viaVpn(updateProxy()) { px -> app.xo.data.Update.download(r, f, px) { p -> updatePct = p } }
                 }
                 updateNote = "نصب‌کننده باز می‌شود؛ X1 بسته می‌شود"
                 withContext(Dispatchers.IO) {
@@ -681,6 +690,12 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 updateNote = "دانلود نشد: ${e.message ?: e.javaClass.simpleName}"
             } finally { updatePct = -1 }
         }
+    }
+
+    /** 0.2.5 (Android 0.5.4): the update goes through the VPN's SOCKS while the VPN is on (else straight). */
+    private fun updateProxy(): java.net.Proxy? {
+        val xs = XrayWin.status.value
+        return if (xs.on && xs.socksPort > 0) java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", xs.socksPort)) else null
     }
 
     /** 0.2.1: set by Main: everything off, then exit (the same as the tray's exit). */

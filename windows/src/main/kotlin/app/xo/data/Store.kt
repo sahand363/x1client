@@ -88,6 +88,25 @@ class Store(dir: File) {
         s.copy(ribbons = s.ribbons.map { if (it.id == id) it.copy(name = name.trim().ifBlank { Names.pick(names()) }) else it })
     }
 
+    /**
+     * 0.2.1: changes a ribbon's name and sub link. Returns true when the link
+     * changed: the caller fetches the new sub, whose configs then replace the
+     * old ones (they stay until that works, so a typo does not empty the ribbon).
+     */
+    fun editRibbon(id: String, name: String, sub: String): Boolean {
+        val old = state.value.ribbons.firstOrNull { it.id == id } ?: return false
+        val link = sub.trim()
+        edit { s ->
+            s.copy(ribbons = s.ribbons.map {
+                if (it.id != id) it
+                else it.copy(name = name.trim().ifBlank { Names.pick(names()) }, sub = link,
+                    // a new sub's unblocker data comes with its first fetch
+                    entries = if (link != old.sub) emptyList() else it.entries, hours = if (link != old.sub) 0 else it.hours)
+            })
+        }
+        return link != old.sub && link.isNotEmpty()
+    }
+
     fun deleteRibbon(id: String) = edit { s ->
         val r = s.ribbons.firstOrNull { it.id == id }
         val sel = if (r?.configs?.any { it.id == s.selected } == true) "" else s.selected
@@ -180,6 +199,11 @@ class Store(dir: File) {
 
     fun renameTunnel(id: String, name: String) = edit { s ->
         s.copy(tunnels = s.tunnels.map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it })
+    }
+
+    /** 0.2.0 (Android 0.4.9): replaces a tunnel's .conf (the one-tap leak fix). */
+    fun setTunnelConf(id: String, conf: String) = edit { s ->
+        s.copy(tunnels = s.tunnels.map { if (it.id == id) it.copy(conf = conf.trim() + "\n") else it })
     }
 
     fun deleteTunnel(id: String) = edit { s -> s.copy(tunnels = s.tunnels.filterNot { it.id == id }) }

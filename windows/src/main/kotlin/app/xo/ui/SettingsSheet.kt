@@ -100,6 +100,13 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                     if (vm.killSwitch) "روشن: وقتی VPN وصل است، هیچ برنامه‌ای جز از راه VPN (و شبکه‌ی داخلی) به اینترنت نمی‌رسد، DNS و IPv6 هم؛ از هر کارت شبکه‌ای (وای‌فای، کابل، USB، آداپتور برنامه‌های دیگر). موقع جابه‌جایی کانفیگ، اتصال دوباره، قطع شدن ناگهانی Xray یا خود X1، خواب ویندوز و عوض شدن شبکه هم بسته می‌ماند. فقط با خاموش کردن VPN (یا راه‌اندازی دوباره‌ی ویندوز) برداشته می‌شود."
                     else "خاموش: اگر Xray ناگهان بسته شود، تا وقتی دوباره وصل شود ترافیک از اینترنت خودتان می‌رود.")
                 Gap(10)
+                ToggleCard("مرتب‌سازی کانفیگ‌ها بر اساس پینگ", vm.sortByPing, { vm.changeSortByPing(it) },
+                    if (vm.sortByPing)
+                        "روشن: در هر ریبون، کانفیگ‌ها بر اساس آخرین پینگِ همین تب مرتب می‌شوند: کمترین پینگ بالا و کانفیگ‌هایی که جواب نداده‌اند آخر فهرست. مرتب‌سازی وقتی اعمال می‌شود که پینگ‌گرفتن تمام شده باشد، تا فهرست زیر دستتان نپرد."
+                    else "خاموش: کانفیگ‌ها با همان ترتیب خود ساب نشان داده می‌شوند.")
+                Gap(10)
+                AutoPingCard(vm)
+                Gap(10)
                 LearnedSites(vm)
                 Gap(10)
                 Overrides(vm)
@@ -111,6 +118,8 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                     "DNS: ویندوز مستقیم از ورودی می‌پرسد (DNS کارت‌های شبکه و یک قانون NRPT) و موقع خاموش کردن یا بستن X1 همه چیز برمی‌گردد؛ اگر X1 ناگهان بسته شود، دفعه‌ی بعد یا با روشن شدن دوباره‌ی ویندوز برمی‌گردد.",
                     color = Xo.Dim, fontSize = 11.sp
                 )
+                Gap(12)
+                UpdateCard(vm)
                 Gap(18)
                 Text(
                     "X1 ${Version.NAME} · Windows" + (if (core.isNotEmpty()) "  ·  $core" else "") + (if (!vm.admin && Paths.isWindows) "  ·  no admin" else ""),
@@ -212,5 +221,86 @@ private fun LearnedSites(vm: Vm) {
     }
     if (ask) XoDialog("پاک کردن سایت‌های یادگرفته؟", { ask = false }, "پاک کردن", { ask = false; vm.clearLearned() }, danger = true) {
         Text("$n سایت فراموش می‌شود و دوباره از داخل تونل یاد گرفته می‌شود.", color = Xo.Soft, fontSize = 13.sp)
+    }
+}
+
+/** 0.2.0 (Android 0.4.8): timed ping of the connected ribbon, moving to the fastest config. */
+@Composable
+private fun AutoPingCard(vm: Vm) {
+    val on = vm.autoPingMin > 0
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (on) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
+    ) {
+        Text("پینگ خودکار و رفتن روی سریع‌ترین", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Gap(8)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(0 to "خاموش", 2 to "۲ دقیقه", 5 to "۵ دقیقه", 10 to "۱۰ دقیقه", 20 to "۲۰ دقیقه").forEachIndexed { i, (m, label) ->
+                if (i > 0) Spacer(Modifier.width(6.dp))
+                Pill(label, vm.autoPingMin == m, Modifier.weight(1f)) { vm.changeAutoPing(m) }
+            }
+        }
+        Gap(6)
+        Text(
+            if (on)
+                "هر ${vm.autoPingMin} دقیقه، وقتی VPN وصل است، همه‌ی کانفیگ‌های همان ریبون پینگ می‌شوند، دوباره مرتب می‌شوند و اگر کانفیگی واضحاً سریع‌تر باشد (دست‌کم ۳۰ میلی‌ثانیه و ۲۰٪) یا کانفیگ فعلی جواب ندهد، بدون قطع شدن روی آن می‌رود. تا وقتی X1 باز است (یا در سینی کنار ساعت) کار می‌کند."
+            else "خاموش: فقط وقتی خودتان «پینگ همه» را بزنید پینگ گرفته می‌شود.",
+            color = Xo.Soft, fontSize = 12.sp
+        )
+        if (on) {
+            Gap(10)
+            Row(Modifier.fillMaxWidth()) {
+                Pill("فقط همان آی‌پی خروجی", !vm.autoAnyIp, Modifier.weight(1f)) { vm.changeAutoAnyIp(false) }
+                Spacer(Modifier.width(6.dp))
+                Pill("هر آی‌پی در همین ریبون", vm.autoAnyIp, Modifier.weight(1f)) { vm.changeAutoAnyIp(true) }
+            }
+            Gap(6)
+            Text(
+                if (!vm.autoAnyIp)
+                    "فقط بین کانفیگ‌هایی می‌چرخد که از همان آی‌پی خروجی بیرون می‌آیند (مثلاً کانفیگ وارپ یا سرور دیگر کنار گذاشته می‌شود). کانفیگی که آی‌پی‌اش هنوز معلوم نیست یک بار امتحان می‌شود و اگر آی‌پی دیگری داشت، همان لحظه برمی‌گردد."
+                else "روی سریع‌ترین کانفیگ همین ریبون می‌رود، حتی اگر آی‌پی خروجی‌اش فرق کند.",
+                color = Xo.Soft, fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text, color = if (selected) Xo.Teal else Xo.Soft, fontSize = 11.sp, maxLines = 1,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.clip(RoundedCornerShape(50))
+            .background(if (selected) Xo.Teal.copy(alpha = 0.14f) else Xo.Card)
+            .border(1.dp, if (selected) Xo.Teal.copy(alpha = 0.6f) else Xo.Line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(vertical = 7.dp)
+    )
+}
+
+/** 0.2.1: "check for updates" and install the new version from this repo's GitHub releases. */
+@Composable
+private fun UpdateCard(vm: Vm) {
+    val rel = vm.updateRel
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (rel != null) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("به‌روزرسانی X1", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            when {
+                vm.updatePct >= 0 -> Text("${vm.updatePct}٪", color = Xo.Teal, fontSize = 13.sp)
+                rel != null -> SmallBtn("نصب ${rel.version}", Xo.Teal) { vm.installUpdate() }
+                else -> SmallBtn(if (vm.updateBusy) "…" else "بررسی", Xo.Teal) { if (!vm.updateBusy) vm.checkUpdate(silent = false) }
+            }
+        }
+        if (vm.updateNote.isNotEmpty()) {
+            Gap(4)
+            Text(vm.updateNote, color = Xo.Soft, fontSize = 12.sp)
+        }
+        Gap(4)
+        Text("نسخه‌ی تازه (MSI) از صفحه‌ی Releases گیت‌هاب X1 دانلود و نصب می‌شود؛ X1 همه چیز را خاموش می‌کند و بسته می‌شود تا نصب‌کننده جایش را بگیرد. تنظیمات و ساب‌ها می‌مانند.", color = Xo.Dim, fontSize = 11.sp)
     }
 }

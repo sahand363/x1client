@@ -514,13 +514,34 @@ object XrayConfig {
      * 127.0.0.1:[socksPort] and the proxy outbound only, no routing, so it
      * needs no geo files. The app then fetches generate_204 through the port.
      */
-    fun forDelay(proxy: JSONObject, socksPort: Int): String = JSONObject()
+    fun forDelay(proxy: JSONObject, socksPort: Int, iface: String = ""): String = JSONObject()
         .put("log", JSONObject().put("loglevel", "none"))
         .put("inbounds", JSONArray().put(JSONObject().put("tag", SOCKS_IN).put("listen", "127.0.0.1").put("port", socksPort)
             .put("protocol", "socks").put("settings", JSONObject().put("auth", "noauth").put("udp", false))))
-        .put("outbounds", JSONArray().put(JSONObject(proxy.toString()).put("tag", PROXY))
-            .put(JSONObject().put("tag", DIRECT).put("protocol", "freedom")))
+        .put("outbounds", JSONArray().put(boundTo(JSONObject(proxy.toString()), iface).put("tag", PROXY))
+            .put(boundTo(JSONObject().put("tag", DIRECT).put("protocol", "freedom"), iface)))
         .toString()
+
+    /**
+     * 0.2.1: a throwaway Xray that only goes straight out of [iface] (SOCKS in,
+     * freedom out): X1's own pings while a tunnel is up, so they measure this
+     * computer's own way to the server and not the tunnel's.
+     */
+    fun forDirect(socksPort: Int, iface: String): String = JSONObject()
+        .put("log", JSONObject().put("loglevel", "none"))
+        .put("inbounds", JSONArray().put(JSONObject().put("tag", SOCKS_IN).put("listen", "127.0.0.1").put("port", socksPort)
+            .put("protocol", "socks").put("settings", JSONObject().put("auth", "noauth").put("udp", false))))
+        .put("outbounds", JSONArray().put(boundTo(JSONObject().put("tag", DIRECT).put("protocol", "freedom"), iface)))
+        .toString()
+
+    /** 0.2.1: [o]'s sockets bound to the adapter [iface] (sockopt.interface, IP_UNICAST_IF on Windows); "" = unchanged. */
+    fun boundTo(o: JSONObject, iface: String): JSONObject {
+        if (iface.isBlank()) return o
+        val st = o.optJSONObject("streamSettings") ?: JSONObject().also { o.put("streamSettings", it) }
+        val so = st.optJSONObject("sockopt") ?: JSONObject().also { st.put("sockopt", it) }
+        so.put("interface", iface)
+        return o
+    }
 
     /** The TUN adapter on Windows (Wintun). */
     const val TUN_NAME = "X1"

@@ -6,9 +6,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.xo.data.AutoSwitch
 import app.xo.data.Cfg
 import app.xo.data.Geo
 import app.xo.data.Links
+import app.xo.data.PingSort
 import app.xo.data.Pinger
 import app.xo.data.Ribbon
 import app.xo.data.Store
@@ -23,12 +25,16 @@ import app.xo.win.WgWin
 import app.xo.win.VpnRequest
 import app.xo.win.XrayWin
 import app.xo.xray.XrayConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -51,8 +57,28 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     var killSwitch by mutableStateOf(Prefs.app.getBoolean("kill_switch", true))
     /** Settings: QUIC (UDP 443) refused through the VPN so YouTube and browsers use TCP at once. */
     var blockQuic by mutableStateOf(Prefs.app.getBoolean("block_quic", true))
+    /** Settings: order each ribbon's configs by ping (best first, no answer last). */
+    var sortByPing by mutableStateOf(Prefs.app.getBoolean("sort_by_ping", true))
+    /** 0.2.0 (Android 0.4.8) Settings: ping the connected ribbon every this many minutes and move to the fastest; 0 = off. */
+    var autoPingMin by mutableIntStateOf(Prefs.app.getLong("auto_ping_min", 0).toInt())
+    /** 0.2.0 Settings: the auto-ping may move to a config with another exit IP (off: same exit IP only). */
+    var autoAnyIp by mutableStateOf(Prefs.app.getBoolean("auto_any_ip", false))
+    /** 0.2.0: config id -> the exit IP it was seen to come out on (learned while connected). */
+    val exitIps = HashMap<String, String>().also { m ->
+        try {
+            val j = org.json.JSONObject(Prefs.app.getString("exit_ips", "{}").ifBlank { "{}" })
+            j.keys().forEach { k -> m[k] = j.getString(k) }
+        } catch (_: Exception) {}
+    }
     /** the diagnostics report is being gathered */
     var reportBusy by mutableStateOf(false)
+    /** 0.2.1: a newer release found on GitHub (null: none, or not checked yet) */
+    var updateRel by mutableStateOf<app.xo.data.Update.Rel?>(null)
+    /** 0.2.1: download progress 0..100, or -1 when not downloading */
+    var updatePct by mutableIntStateOf(-1)
+    var updateBusy by mutableStateOf(false)
+    /** 0.2.1: one line under the update card (up to date, an error, what is new) */
+    var updateNote by mutableStateOf("")
     /** id -> ms; Pinger.FAIL for no answer, TESTING while it runs. */
     val pings = mutableStateMapOf<String, Int>()
     /** id -> tab whose ping is in [pings] (0 DNS, 1 VPN): the two tabs measure different things. */
@@ -197,6 +223,28 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         return Pinger.Target(t.id, host, 0, Pinger.Mode.UDP)
     }
 
+    /** Last order shown per ribbon and tab ("ribbonId|tab" -> config ids); kept while a test runs. */
+    private val shownOrder = HashMap<String, List<String>>()
+
+    /**
+     * The order a ribbon's configs are shown in on a tab ([vpn] = the VPN tab).
+     * Sort-by-ping off: the subscription's own order. Otherwise configs
+     * measured on this tab first, best ping first; configs that gave no answer
+     * ([Pinger.FAIL]) last; ones never measured on this tab keep their
+     * subscription order in between (stable sort, [PingSort]).
+     * While any config of the ribbon is being tested (ping-all or one tapped
+     * chip) the order last shown is kept, so the list never jumps mid-test,
+     * not even back to the subscription order; it re-sorts once the test ends.
+     */
+    fun displayConfigs(r: Ribbon, vpn: Boolean): List<Cfg> {
+        if (!sortByPing) return r.configs
+        val tab = if (vpn) 1 else 0
+        val key = "${r.id}|$tab"
+        fun ms(c: Cfg): Int? = if (pingTab[c.id] == tab) pings[c.id] else null
+        if (r.configs.any { ms(it) == TESTING }) return PingSort.keep(r.configs, shownOrder[key])
+        return PingSort.order(r.configs, ::ms).also { list -> shownOrder[key] = list.map { it.id } }
+    }
+
     /**
      * Nothing selected on connect: the config of this tab with the lowest
      * measured ping, else the first one (VPN: the first Xray can run).
@@ -217,6 +265,121 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         val ts = store.state.value.tunnels
         ts.forEach { pings[it.id] = TESTING }
         launch { Pinger.many(ts.map { wgTarget(it) }, pingGate) { id, ms -> pings[id] = ms } }
+    }
+
+    /** 0.2.0: saves the auto-ping interval (0 = off). */
+    fun changeAutoPing(min: Int) {
+        autoPingMin = min
+        Prefs.app.putLong("auto_ping_min", min.toLong())
+    }
+
+    /** 0.2.0: saves whether the auto-ping may move to another exit IP. */
+    fun changeAutoAnyIp(on: Boolean) {
+        autoAnyIp = on
+        Prefs.app.putBoolean("auto_any_ip", on)
+    }
+
+    /** 0.2.0: remembers (and saves) the exit IP [cfgId] came out on. */
+    fun rememberExit(cfgId: String, ip: String) {
+        if (cfgId.isEmpty() || ip.isEmpty() || exitIps[cfgId] == ip) return
+        exitIps[cfgId] = ip
+        // only configs that still exist are kept
+        val ids = store.state.value.ribbons.flatMap { r -> r.configs.map { it.id } }.toSet()
+        exitIps.keys.retainAll(ids)
+        Prefs.app.putString("exit_ips", org.json.JSONObject(exitIps as Map<*, *>).toString())
+    }
+
+    /**
+     * 0.2.0 (Android 0.4.8): pings every config of [r] the way the VPN tab
+     * does and returns when all are done (the list re-sorts then). A config
+     * whose test was cut short counts as no answer, so the list never stays frozen.
+     */
+    suspend fun pingRibbonVpnNow(r: Ribbon) = coroutineScope {
+        r.configs.forEach { pings[it.id] = TESTING; pingTab[it.id] = 1 }
+        r.configs.map { c ->
+            async {
+                try {
+                    pings[c.id] = pingGate.withPermit { pingVpn(c) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    pings[c.id] = Pinger.FAIL
+                } finally {
+                    if (pings[c.id] == TESTING) pings[c.id] = Pinger.FAIL
+                }
+                Unit
+            }
+        }.awaitAll()
+    }
+
+    /** Waits until the VPN is up on [cfgId] with its SOCKS port; false after 25 s or if it went off. */
+    private suspend fun waitVpnOn(cfgId: String): Boolean = withTimeoutOrNull(25_000) {
+        // give the switch a moment to start before an "off" counts as a failure
+        delay(1500)
+        val st = XrayWin.status.first { (it.on && it.cfgId == cfgId && it.socksPort > 0) || (!it.on && !it.starting) }
+        st.on
+    } ?: false
+
+    /**
+     * 0.2.0 (Android 0.4.8): one auto-ping round. Pings the connected config's
+     * ribbon, then moves to the fastest config if it is clearly faster
+     * ([AutoSwitch.better]). Same exit IP only (unless [autoAnyIp]): a config
+     * whose exit IP is not known yet is tried, its exit IP checked through the
+     * new tunnel, and the VPN goes back at once if it differs. The switch is
+     * in place (Xray's outbound swapped; adapter, routes and kill switch stay
+     * up), so nothing leaks in between. At most three tries per round.
+     */
+    suspend fun autoPingRound() {
+        val xs = XrayWin.status.value
+        if (!xs.on || vpnBusy) return
+        val r = store.cfg(xs.cfgId)?.first ?: return
+        if (r.configs.size < 2) return
+        pingRibbonVpnNow(r)
+        val now = XrayWin.status.value
+        // the user switched, disconnected or turned it off meanwhile: leave it alone
+        if (!now.on || now.cfgId != xs.cfgId || vpnBusy || autoPingMin <= 0) return
+        val cur = xs.cfgId
+        val curIp = exitIps[cur] ?: (if (now.socksPort > 0) Geo.viaSocks(now.socksPort)?.ip else null)?.also { rememberExit(cur, it) }
+        val all = r.configs.filter { XrayConfig.problem(it.raw) == null }
+            .map { AutoSwitch.Cand(it.id, pings[it.id] ?: Pinger.FAIL, exitIps[it.id]) }
+        val curMs = pings[cur]
+        for (cand in AutoSwitch.candidates(all, cur, curIp, autoAnyIp).take(3)) {
+            if (!AutoSwitch.better(curMs, cand.ms)) break
+            val c = store.cfg(cand.id)?.second ?: continue
+            connectVpn(c.id)
+            if (!waitVpnOn(c.id)) { connectVpn(cur); waitVpnOn(cur); continue }
+            val st = XrayWin.status.value
+            val ip = Geo.viaSocks(st.socksPort)?.ip
+            if (ip != null) rememberExit(c.id, ip)
+            if (!autoAnyIp && ip != curIp) {
+                // another exit IP (or it could not be checked): back to where we were
+                connectVpn(cur); waitVpnOn(cur); continue
+            }
+            store.selectVpn(c.id)
+            toast("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)")
+            return
+        }
+    }
+
+    /**
+     * 0.2.0: the timer behind the auto-ping setting. Runs while X1 runs
+     * (window or tray), only while the VPN tab is connected; a new connection
+     * waits a full interval before its first round.
+     */
+    fun startAutoPing() = launch {
+        var last = System.currentTimeMillis()
+        var lastCfg = ""
+        while (true) {
+            delay(15_000)
+            val xs = XrayWin.status.value
+            val t = System.currentTimeMillis()
+            if (autoPingMin <= 0 || !xs.on || vpnBusy) { last = t; lastCfg = xs.cfgId; continue }
+            if (xs.cfgId != lastCfg) { last = t; lastCfg = xs.cfgId; continue }
+            if (t - last < autoPingMin * 60_000L) continue
+            try { autoPingRound() } catch (e: CancellationException) { throw e } catch (_: Throwable) {}
+            last = System.currentTimeMillis()
+            lastCfg = XrayWin.status.value.cfgId
+        }
     }
 
     /** Live ping of the connection that is on, and where it comes out. */
@@ -412,6 +575,12 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         }
     }
 
+    /** Saves the sort-by-ping setting; lists re-order at once, nothing reconnects. */
+    fun changeSortByPing(on: Boolean) {
+        sortByPing = on
+        Prefs.app.putBoolean("sort_by_ping", on)
+    }
+
     /** Saves the kill switch setting; a running VPN restarts with it. */
     fun changeKillSwitch(on: Boolean) {
         killSwitch = on
@@ -447,6 +616,57 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
             } finally { reportBusy = false }
         }
     }
+
+    /** 0.2.1: looks for a newer MSI on GitHub; [silent]: say nothing when there is none or it fails. */
+    fun checkUpdate(silent: Boolean) {
+        if (updateBusy) return
+        updateBusy = true
+        if (!silent) updateNote = ""
+        launch {
+            // the snackbar is not there yet right after start
+                if (silent) kotlinx.coroutines.delay(4000)
+                try {
+                val r = withContext(Dispatchers.IO) { app.xo.data.Update.latest(Regex("^win-v\\d"), ".msi") }
+                if (r != null && app.xo.data.Update.newer(r.version, app.xo.win.Version.NAME)) {
+                    updateRel = r
+                    updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
+                    if (silent) toast("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید")
+                } else if (!silent) updateNote = "X1 به‌روز است (${app.xo.win.Version.NAME})"
+            } catch (e: Exception) {
+                if (!silent) updateNote = "بررسی نشد: ${e.message ?: e.javaClass.simpleName}"
+            } finally { updateBusy = false }
+        }
+    }
+
+    /**
+     * 0.2.1: downloads the new MSI and starts it; X1 turns everything off
+     * (DNS settings back, VPN and WireGuard down) and closes, so the installer
+     * can replace it. Settings and subs stay.
+     */
+    fun installUpdate(exit: () -> Unit = updateExit) {
+        val r = updateRel ?: return
+        if (updatePct >= 0) return
+        updatePct = 0
+        launch {
+            try {
+                val f = java.io.File(java.io.File(Paths.data, "updates"), "X1-windows-${r.version}.msi")
+                withContext(Dispatchers.IO) {
+                    f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
+                    app.xo.data.Update.download(r, f) { p -> updatePct = p }
+                }
+                updateNote = "نصب‌کننده باز می‌شود؛ X1 بسته می‌شود"
+                withContext(Dispatchers.IO) {
+                    ProcessBuilder("msiexec", "/i", f.absolutePath, "/passive", "/norestart").start()
+                }
+                exit()
+            } catch (e: Exception) {
+                updateNote = "دانلود نشد: ${e.message ?: e.javaClass.simpleName}"
+            } finally { updatePct = -1 }
+        }
+    }
+
+    /** 0.2.1: set by Main: everything off, then exit (the same as the tray's exit). */
+    var updateExit: () -> Unit = {}
 
     val anyOn: Boolean get() = DnsMode.status.value.on || XrayWin.status.value.on || XrayWin.status.value.blocked || wg.status.value.upId.isNotEmpty()
 

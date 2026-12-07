@@ -71,6 +71,8 @@ fun main(args: Array<String>) {
     }, "x1-exit"))
 
     val store = Store(Paths.data)
+    // 0.2.1: X1's own pings go straight out of the real adapter while a tunnel is up
+    if (Paths.isWindows) app.xo.data.Pinger.direct = { block -> XrayWin.direct(block) }
     val crash = Crash.take()
 
     application(exitProcessOnExit = true) {
@@ -83,6 +85,17 @@ fun main(args: Array<String>) {
         var trayHint by remember { mutableStateOf(false) }
         val icon = rememberVectorPainter(X1Icon.Tile)
         LaunchedEffect(Unit) { try { WgWin.sync() } catch (_: Throwable) {} }
+        // 0.2.0: the auto-ping timer runs as long as X1 runs (window or tray)
+        LaunchedEffect(Unit) { vm.startAutoPing() }
+        // 0.2.0 (Android 0.4.9, issue #1 finding 1): a VPN that drops on its own gets a loud notification
+        LaunchedEffect(Unit) {
+            var wasUp = false
+            XrayWin.status.collect { s ->
+                val (up, alert) = DropWatch.next(wasUp, s)
+                wasUp = up
+                if (alert) tray.sendNotification(androidx.compose.ui.window.Notification("VPN قطع شد", DropWatch.text(s), androidx.compose.ui.window.Notification.Type.Warning))
+            }
+        }
 
         fun exitAll() {
             visible = false
@@ -90,6 +103,16 @@ fun main(args: Array<String>) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.allOffBlocking() }
                 try { lock.release() } catch (_: Exception) {}
                 exitApplication()
+            }
+        }
+
+        // 0.2.1: the update button closes X1 the way the tray's exit does; a quiet check at most once a day
+        LaunchedEffect(Unit) {
+            vm.updateExit = { exitAll() }
+            val last = Prefs.app.getLong("update_check", 0)
+            if (System.currentTimeMillis() - last > 24 * 3600_000L) {
+                Prefs.app.putLong("update_check", System.currentTimeMillis())
+                vm.checkUpdate(silent = true)
             }
         }
 

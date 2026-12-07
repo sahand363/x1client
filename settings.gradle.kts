@@ -1,16 +1,15 @@
+// X1 for Windows: a separate Gradle build, so the Android app (../app) is never touched by it.
 pluginManagement {
     repositories {
-        google()
-        mavenCentral()
         gradlePluginPortal()
+        mavenCentral()
+        google()
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
         mavenCentral()
+        google()
     }
 }
-rootProject.name = "xo-client"
-include(":app")
+rootProject.name = "x1-windows"

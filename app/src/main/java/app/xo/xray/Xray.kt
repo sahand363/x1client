@@ -1,6 +1,7 @@
 package app.xo.xray
 
 import android.content.BroadcastReceiver
+import app.xo.Alerts
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -69,7 +70,7 @@ object Xray {
             val was = _status.value
             val next = XrayStatus.afterProcessDeath(was)
             // 0.4.9: a session that was up is gone without the user turning it off
-            if (was.on) app.xo.Alerts.vpnDropped(app, was.lockdown)
+            if (was.on) Alerts.vpnDropped(app, was.lockdown)
             if (next != _status.value) {
                 _status.value = next
                 XrayIpc.writeStatusFile(app, next)
@@ -82,7 +83,7 @@ object Xray {
             when (intent.action) {
                 XrayIpc.ACTION_STATUS -> {
                     val s = XrayStatus.fromJson(intent.getStringExtra(XrayIpc.EXTRA))
-                    if (s.on) app.xo.Alerts.clear(context)
+                    if (s.on) Alerts.clear(context)
                     _status.value = s
                     if (s.active) main.post { bind() }
                 }

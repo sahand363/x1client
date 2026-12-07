@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import app.xo.Alerts
 import android.os.ParcelFileDescriptor
 import app.xo.MainActivity
 import app.xo.R
@@ -265,7 +266,7 @@ class XrayVpnService : VpnService() {
             } catch (e: Throwable) {
                 val msg = e.message ?: e.javaClass.simpleName
                 // 0.4.9: a running session was being replaced and failed: say loudly that the VPN is off
-                if (prevTun != null) app.xo.Alerts.vpnDropped(this@XrayVpnService, status.value.lockdown)
+                if (prevTun != null) Alerts.vpnDropped(this@XrayVpnService, status.value.lockdown)
                 if (prevTun != null && tun == null) {
                     try { controller?.let { if (it.isRunning) it.stopLoop() } } catch (_: Throwable) {}
                     try { prevTun.close() } catch (_: Exception) {}

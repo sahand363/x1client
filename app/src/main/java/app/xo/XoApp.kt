@@ -14,6 +14,8 @@ class XoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 0.4.9: which unblocker entries take signed activation (see DnsVpnService.activate)
+        app.xo.dns.DnsVpnService.actPrefs = getSharedPreferences("xo_act", MODE_PRIVATE)
         val proc = processName()
         // 0.4.5: the ":vpn" process runs the Go core; what Go prints before dying (panic,
         // fatal error) goes to stderr, which Android throws away. Keep it in a file.

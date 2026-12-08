@@ -51,6 +51,8 @@ data class State(
     val vpnSelected: String = "", // Cfg id used by the VPN tab
     val alwaysVpn: String = "",    // VPN tab overrides, one domain or IP/CIDR per line (Windows 0.1.2 = Android 0.4.3)
     val alwaysDirect: String = "",
+    /** 0.5.7: split tunnel by app */
+    val split: Split = Split(),
     val learnIr: Boolean = true,   // Windows 0.1.2 = Android 0.4.4: learn Iranian sites automatically
     val learnedIr: List<app.xo.xray.LearnedSite> = emptyList(),
 )
@@ -152,6 +154,8 @@ class Store(dir: File) {
     }
 
     /** The VPN tab's "always VPN" / "always direct" lists, as typed. */
+    fun setSplit(s: Split) = edit { it.copy(split = s) }
+
     fun setOverrides(alwaysVpn: String, alwaysDirect: String) =
         edit { it.copy(alwaysVpn = alwaysVpn.trim(), alwaysDirect = alwaysDirect.trim()) }
 
@@ -307,6 +311,7 @@ class Store(dir: File) {
             vpnSelected = j.optString("vpnSelected"),
             alwaysVpn = j.optString("alwaysVpn"),
             alwaysDirect = j.optString("alwaysDirect"),
+                split = Split.fromJson(j.optJSONObject("split")),
             learnIr = j.optBoolean("learnIr", true),
             learnedIr = j.optJSONArray("learnedIr").objs().mapNotNull { o ->
                 o.optString("h").takeIf { it.isNotEmpty() }?.let { app.xo.xray.LearnedSite(it, o.optLong("t"), o.optLong("u", o.optLong("t"))) }
@@ -331,6 +336,7 @@ class Store(dir: File) {
         j.put("vpnSelected", s.vpnSelected)
         j.put("alwaysVpn", s.alwaysVpn)
         j.put("alwaysDirect", s.alwaysDirect)
+        j.put("split", s.split.toJson())
         j.put("learnIr", s.learnIr)
         j.put("learnedIr", JSONArray(s.learnedIr.map { JSONObject().put("h", it.host).put("t", it.learnedAt).put("u", it.usedAt) }))
         val tmp = File(file.path + ".tmp")

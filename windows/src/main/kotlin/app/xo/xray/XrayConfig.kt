@@ -610,6 +610,8 @@ object XrayConfig {
          * in-place switch to them resolves too. IPs are ignored.
          */
         val serverNames: List<String> = emptyList(),
+        /** 0.2.8: split tunnel by app (Xray's `process` rule) */
+        val split: app.xo.data.Split = app.xo.data.Split(),
     )
 
     fun full(proxy: JSONObject, iranDirect: Boolean, socksPort: Int, mtu: Int = 1500, geo: Boolean = true, wfp: Boolean = true): String =
@@ -741,6 +743,10 @@ object XrayConfig {
         // foreign names are never asked outside the tunnel; Iranian ones are asked locally
         rules.put(JSONObject().put("inboundTag", JSONArray().put(DNS_TAG_REMOTE)).put("outboundTag", PROXY))
         if (irDnsDomains.isNotEmpty()) rules.put(JSONObject().put("inboundTag", JSONArray().put(DNS_TAG_IR)).put("outboundTag", DIRECT))
+        // 0.2.8: split tunnel. EXCEPT: these programs go direct, before anything else decides.
+        val splitApps = if (o.split.active) o.split.apps.map { app.xo.data.Split.winProcess(it) }.filter { it.isNotEmpty() } else emptyList()
+        if (splitApps.isNotEmpty() && o.split.mode == app.xo.data.Split.Mode.EXCEPT)
+            rules.put(JSONObject().put("inboundTag", JSONArray().put(TUN_IN)).put("process", JSONArray(splitApps)).put("outboundTag", DIRECT))
         if (vpnDomains.isNotEmpty()) rules.put(JSONObject().put("domain", JSONArray(vpnDomains)).put("outboundTag", PROXY))
         if (vpnIps.isNotEmpty()) rules.put(JSONObject().put("ip", JSONArray(vpnIps)).put("outboundTag", PROXY))
         if (dirDomains.isNotEmpty()) rules.put(JSONObject().put("domain", JSONArray(dirDomains)).put("outboundTag", DIRECT))
@@ -755,9 +761,18 @@ object XrayConfig {
         // browser or app falls back to TCP right away. Only what the rules above did not send direct.
         if (o.blockQuic) rules.put(JSONObject().put("network", "udp").put("port", "443")
             .put("ip", JSONArray(listOf("0.0.0.0/0", "::/0"))).put("outboundTag", BLOCK))
+        // 0.2.8: split tunnel ONLY: these programs through the server, every other one from the TUN direct.
+        // Both carry an IP condition, so (like the QUIC rule) they only decide after the routing above,
+        // Iranian sites included, had its say on the resolved address.
+        if (splitApps.isNotEmpty() && o.split.mode == app.xo.data.Split.Mode.ONLY) {
+            val any = JSONArray(listOf("0.0.0.0/0", "::/0"))
+            rules.put(JSONObject().put("inboundTag", JSONArray().put(TUN_IN)).put("process", JSONArray(splitApps)).put("ip", any).put("outboundTag", PROXY))
+            rules.put(JSONObject().put("inboundTag", JSONArray().put(TUN_IN)).put("ip", any).put("outboundTag", DIRECT))
+        }
 
         // IPIfNonMatch: a sniffed domain no domain rule takes is resolved (by the DNS above) and matched by IP
-        val resolve = o.iranDirect || vpnIps.isNotEmpty() || dirIps.isNotEmpty() || o.blockQuic
+        val resolve = o.iranDirect || vpnIps.isNotEmpty() || dirIps.isNotEmpty() || o.blockQuic ||
+            (splitApps.isNotEmpty() && o.split.mode == app.xo.data.Split.Mode.ONLY)
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning").apply {
                 // DNS answers for learning go to a private file the app reads and empties

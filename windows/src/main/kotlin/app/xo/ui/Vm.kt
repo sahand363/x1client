@@ -555,8 +555,26 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
             .mapNotNull { cfg -> try { XrayConfig.serverAddress(XrayConfig.outbound(cfg.raw)) } catch (_: Exception) { null } }
         return VpnRequest(c.id, "$ribbon · ${c.name}", c.host, out, iranDirect, killSwitch = killSwitch, blockQuic = blockQuic,
             serverNames = XrayConfig.serverDomains(names), alwaysVpn = st.alwaysVpn, alwaysDirect = st.alwaysDirect,
-            learnIr = learnOn, learned = if (learnOn) app.xo.xray.LearnedIr.forConfig(store.state.value.learnedIr, now, ov) else emptyList())
+            split = st.split, learnIr = learnOn, learned = if (learnOn) app.xo.xray.LearnedIr.forConfig(store.state.value.learnedIr, now, ov) else emptyList())
     }
+
+    /** 0.2.8: saves the split tunnel; a running VPN reconnects with it (WireGuard on Windows cannot split by program). */
+    fun changeSplit(s: app.xo.data.Split) {
+        store.setSplit(s)
+        val xs = XrayWin.status.value
+        if (xs.on || xs.starting) reconnectVpn("تونل جداگانه ذخیره شد") else toast("تونل جداگانه ذخیره شد")
+    }
+
+    /**
+     * 0.2.8: programs to pick from: the running ones with a known path,
+     * outside Windows' own folder, by file name. Blocking.
+     */
+    fun appList(): List<Pair<String, String>> = try {
+        ProcessHandle.allProcesses().iterator().asSequence().mapNotNull { it.info().command().orElse(null) }
+            .filter { !it.lowercase().startsWith("c:\\windows\\") }
+            .map { java.io.File(it).name }.filter { it.endsWith(".exe", true) }
+            .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }.map { it to it }.toList()
+    } catch (_: Exception) { emptyList() }
 
     /** Saves the "always VPN" / "always direct" lists; a running VPN reconnects with them. */
     fun changeOverrides(alwaysVpn: String, alwaysDirect: String) {

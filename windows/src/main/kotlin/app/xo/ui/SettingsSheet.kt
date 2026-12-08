@@ -1,5 +1,8 @@
 package app.xo.ui
 
+import app.xo.data.Split
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -113,6 +116,8 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                 LearnedSites(vm)
                 Gap(10)
                 Overrides(vm)
+            Gap(14)
+            SplitCard(vm, windows = true)
                 Gap(10)
                 ToggleCard("بستن QUIC (UDP 443)", vm.blockQuic, { vm.changeBlockQuic(it) },
                     "روشن: یوتیوب و مرورگرها به جای QUIC از TCP می‌روند که از راه تونل معمولاً خیلی سریع‌تر و پایدارتر است. سایت‌های ایرانی مستقیم اثری نمی‌گیرند.")
@@ -311,5 +316,107 @@ private fun UpdateCard(vm: Vm) {
         }
         Gap(4)
         Text("نسخه‌ی تازه (MSI) از صفحه‌ی Releases گیت‌هاب X1 دانلود و نصب می‌شود؛ X1 همه چیز را خاموش می‌کند و بسته می‌شود تا نصب‌کننده جایش را بگیرد. تنظیمات و ساب‌ها می‌مانند.", color = Xo.Dim, fontSize = 11.sp)
+    }
+}
+
+/**
+ * 0.5.7 / Windows 0.2.8: split tunnel by app. Edited here, applied with
+ * «ذخیره» (a running tunnel reconnects). [windows]: programs are process
+ * names (picked from the running ones or typed), and WireGuard cannot split.
+ */
+@Composable
+private fun SplitCard(vm: Vm, windows: Boolean) {
+    val st by vm.store.state.collectAsState()
+    var mode by remember(st.split) { mutableStateOf(st.split.mode) }
+    var apps by remember(st.split) { mutableStateOf(st.split.apps) }
+    var picking by remember { mutableStateOf(false) }
+    var labels by remember { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(Unit) { labels = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.appList().toMap() } }
+    val next = Split(mode, apps)
+    val changed = next != st.split
+    val on = mode != Split.Mode.OFF
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
+            .border(1.dp, if (changed) Xo.Gold.copy(alpha = 0.5f) else if (st.split.active) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
+    ) {
+        Text("تونل جداگانه (Split tunnel)", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Gap(8)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(Split.Mode.OFF to "خاموش", Split.Mode.ONLY to "فقط این برنامه‌ها", Split.Mode.EXCEPT to "همه جز این‌ها")
+                .forEachIndexed { i, (m, label) ->
+                    if (i > 0) Spacer(Modifier.width(6.dp))
+                    Pill(label, mode == m, Modifier.weight(1f)) { mode = m }
+                }
+        }
+        Gap(6)
+        Text(
+            when (mode) {
+                Split.Mode.OFF -> "خاموش: همه‌ی برنامه‌ها از VPN می‌روند (با همان قاعده‌های سایت‌های ایرانی و استثناها)."
+                Split.Mode.ONLY -> "فقط برنامه‌های این فهرست از VPN می‌روند؛ بقیه مستقیم. سایت‌های ایرانی و «همیشه مستقیم» برای همین برنامه‌ها هم مستقیم می‌مانند."
+                Split.Mode.EXCEPT -> "همه از VPN می‌روند جز برنامه‌های این فهرست، که کاملاً مستقیم‌اند."
+            },
+            color = Xo.Soft, fontSize = 12.sp
+        )
+        if (on) {
+            Gap(8)
+            apps.forEach { id ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(labels[id] ?: id, color = Xo.Ink, fontSize = 13.sp, maxLines = 1)
+                        if (!windows && labels[id] != null) Text(id, color = Xo.Dim, fontSize = 10.sp, maxLines = 1)
+                    }
+                    Text("✕", color = Xo.Soft, fontSize = 14.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { apps = apps - id }.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+            if (apps.isEmpty()) Text("هنوز برنامه‌ای انتخاب نشده.", color = Xo.Dim, fontSize = 12.sp)
+            Gap(6)
+            SmallBtn(if (windows) "افزودن برنامه" else "انتخاب برنامه‌ها", Xo.Teal) { picking = true }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (windows) "روی VPN (Xray) اثر دارد؛ وایرگارد ویندوز تقسیم برنامه‌ای ندارد." else "روی VPN و وایرگارد اثر دارد. X1 خودش همیشه بیرون VPN می‌ماند تا پینگ‌ها واقعی باشند.",
+                color = Xo.Dim, fontSize = 11.sp, modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { vm.changeSplit(next) }, enabled = changed) {
+                Text("ذخیره", color = if (changed) Xo.Gold else Xo.Dim, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    if (picking) {
+        var q by remember { mutableStateOf("") }
+        var typed by remember { mutableStateOf("") }
+        var chosen by remember { mutableStateOf(apps.toSet()) }
+        XoDialog(if (windows) "افزودن برنامه" else "انتخاب برنامه‌ها", { picking = false }, "تأیید", {
+            val extra = Split.winProcess(typed)
+            apps = (apps.filter { it in chosen } + chosen.filter { it !in apps } + if (windows && extra.isNotEmpty()) listOf(extra) else emptyList()).distinct()
+            picking = false
+        }) {
+            if (windows) {
+                Field(typed, { typed = it }, "نام برنامه یا مسیر", "chrome.exe  یا  C:/Games/", ltr = true)
+                Gap(6)
+                Text("یا از برنامه‌های در حال اجرا:", color = Xo.Soft, fontSize = 12.sp)
+                Gap(6)
+            }
+            Field(q, { q = it }, "جستجو", ltr = false)
+            Gap(6)
+            val list = labels.entries.filter { q.isBlank() || it.value.contains(q.trim(), true) || it.key.contains(q.trim(), true) }
+            Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                if (list.isEmpty()) Text("برنامه‌ای پیدا نشد", color = Xo.Dim, fontSize = 12.sp)
+                list.forEach { (id, label) ->
+                    val sel = id in chosen
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { chosen = if (sel) chosen - id else chosen + id }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (sel) "☑" else "☐", color = if (sel) Xo.Teal else Xo.Soft, fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, color = Xo.Ink, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
     }
 }

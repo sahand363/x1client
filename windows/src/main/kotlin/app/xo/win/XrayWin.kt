@@ -57,6 +57,8 @@ data class VpnRequest(
     val learnIr: Boolean = false,
     /** the learned Iranian sites to give the Iranian resolver (LearnedIr.forConfig) */
     val learned: List<String> = emptyList(),
+    /** 0.2.8: split tunnel by program */
+    val split: app.xo.data.Split = app.xo.data.Split(),
 )
 
 /**
@@ -153,7 +155,7 @@ object XrayWin {
         !running || cur == null -> Mode.FRESH
         apiPort > 0 && cur.iranDirect == next.iranDirect && cur.blockQuic == next.blockQuic &&
             cur.killSwitch == next.killSwitch && cur.allowLan == next.allowLan &&
-            cur.alwaysVpn == next.alwaysVpn && cur.alwaysDirect == next.alwaysDirect && cur.learnIr == next.learnIr &&
+            cur.alwaysVpn == next.alwaysVpn && cur.alwaysDirect == next.alwaysDirect && cur.learnIr == next.learnIr && cur.split == next.split &&
             nameCovered(cur, next) -> Mode.IN_PLACE
         else -> Mode.RESTART
     }
@@ -234,7 +236,7 @@ object XrayWin {
         fun opts(port: Int, api: Int) = XrayConfig.Options(iranDirect = req.iranDirect, socksPort = port, geo = geo, wfp = wfp,
             killSwitch = req.killSwitch, blockQuic = req.blockQuic, apiPort = api, outIface = choice?.alias.orEmpty(),
             overrides = ov, localDns = localDns, learned = if (geo) req.learned else emptyList(),
-            accessLog = if (geo) log?.absolutePath else null, serverNames = req.serverNames)
+            accessLog = if (geo) log?.absolutePath else null, serverNames = req.serverNames, split = req.split)
         var port = freePort(); var api = freePort()
         var err = launch(XrayConfig.full(out, opts(port, api)), port, my)
         if (err != null && wfp && XrayConfig.isWfpError(err)) {

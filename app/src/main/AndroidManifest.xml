@@ -12,6 +12,14 @@
     <!-- granted only by adb, optional: lets XO switch Private DNS off and back -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
+    <!-- 0.5.7: the split tunnel lists the apps with a launcher icon -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".XoApp"
         android:allowBackup="false"

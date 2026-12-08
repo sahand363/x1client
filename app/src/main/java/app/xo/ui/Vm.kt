@@ -14,6 +14,7 @@ import app.xo.data.PingCache
 import app.xo.data.PingSort
 import app.xo.data.Pinger
 import app.xo.data.Ribbon
+import app.xo.data.Split
 import app.xo.data.Store
 import app.xo.data.Update
 import app.xo.data.WgTun
@@ -104,6 +105,10 @@ abstract class Vm {
     abstract fun rememberExit(cfgId: String, ip: String)
     /** Saves the "always VPN" / "always direct" lists; a running VPN reconnects with them. */
     abstract fun changeOverrides(alwaysVpn: String, alwaysDirect: String)
+    /** 0.5.7: saves the split tunnel; a running VPN or WireGuard tunnel reconnects with it. */
+    abstract fun changeSplit(s: Split)
+    /** 0.5.7: apps to pick from (id, label), sorted by label. Blocking. */
+    abstract fun appList(): List<Pair<String, String>>
     /** 0.4.4: turns learning Iranian sites on/off; a running VPN reconnects. */
     abstract fun changeLearnIr(on: Boolean)
     /** 0.4.4: forgets every learned Iranian site; a running VPN reconnects. */

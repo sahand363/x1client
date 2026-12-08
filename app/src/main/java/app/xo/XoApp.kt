@@ -27,6 +27,7 @@ class XoApp : Application() {
         if (proc != packageName) return
         store = Store(this)
         wg = Wg(this)
+        wg.split = { store.state.value.split }
         app.xo.xray.Xray.init(this, store)
         // 0.5.1: X1 stays outside its own tunnels, so a filtered sub server is tried again through the running Xray VPN
         store.other = { fetch ->

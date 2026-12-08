@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import app.xo.data.Update
 import app.xo.data.Cfg
+import app.xo.data.Split
 import app.xo.data.Ribbon
 import app.xo.data.Store
 import app.xo.dns.DnsVpnService
@@ -402,6 +403,31 @@ class MainActivity : ComponentActivity() {
             exitIps.keys.retainAll(ids)
             Saved.prefs(this@MainActivity).edit().putString("exit_ips", org.json.JSONObject(exitIps as Map<*, *>).toString()).apply()
         }
+
+        override fun changeSplit(s: Split) {
+            store.setSplit(s)
+            val xs = Xray.status.value
+            val wgUp = wg.status.value.upId
+            when {
+                xs.on || xs.starting -> {
+                    connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
+                    toast("تونل جداگانه ذخیره شد؛ VPN دوباره وصل می‌شود")
+                }
+                wgUp.isNotEmpty() -> {
+                    store.state.value.tunnels.firstOrNull { it.id == wgUp }?.let { t -> launch { wg.up(t) } }
+                    toast("تونل جداگانه ذخیره شد؛ وایرگارد دوباره وصل می‌شود")
+                }
+                else -> toast("تونل جداگانه ذخیره شد")
+            }
+        }
+
+        override fun appList(): List<Pair<String, String>> = try {
+            val pm = packageManager
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .filter { it.first != packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        } catch (_: Exception) { emptyList() }
 
         override fun changeOverrides(alwaysVpn: String, alwaysDirect: String) {
             store.setOverrides(alwaysVpn, alwaysDirect)

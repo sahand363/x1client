@@ -15,6 +15,7 @@ import app.xo.Alerts
 import android.os.ParcelFileDescriptor
 import app.xo.MainActivity
 import app.xo.R
+import app.xo.data.Split
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -232,8 +233,19 @@ class XrayVpnService : VpnService() {
                     // IPv6 too, so it cannot leak past the tunnel
                     b.addAddress("fd89::1", 126); b.addRoute("::", 0)
                 } catch (_: Exception) { v6 = false }
-                // Xray's own sockets must not come back into the TUN
-                try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                // Xray's own sockets must not come back into the TUN.
+                // 0.5.7 split tunnel: ONLY = just these apps in the TUN (X1 is not one of them, so it stays out);
+                // EXCEPT = X1 and these apps out. Allowed and disallowed cannot be mixed. An app no longer installed is skipped.
+                val split = st.split
+                var allowed = 0
+                if (split.active && split.mode == Split.Mode.ONLY) {
+                    for (p in split.apps) if (p != packageName) try { b.addAllowedApplication(p); allowed++ } catch (_: Exception) {}
+                }
+                if (allowed == 0) {
+                    try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                    if (split.active && split.mode == Split.Mode.EXCEPT)
+                        for (p in split.apps) if (p != packageName) try { b.addDisallowedApplication(p) } catch (_: Exception) {}
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setMetered(false)
                 val fd = b.establish() ?: throw Exception("اجازه‌ی VPN داده نشد")
                 // the new TUN now holds the routes: stop the old core and close its TUN

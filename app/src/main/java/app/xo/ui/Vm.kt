@@ -60,7 +60,9 @@ abstract class Vm {
     /** 0.5.0: looks for a newer APK on GitHub; [silent]: say nothing when there is none or it fails. */
     abstract fun checkUpdate(silent: Boolean)
     /** 0.5.0: downloads [updateRel] and hands it to Android's installer. */
-    abstract fun installUpdate()
+    abstract fun installUpdate(viaVpn: Boolean = true)
+    /** 0.5.6: the update can go two ways now (with the VPN, or without it), like v2rayN's with/without proxy. */
+    open val updateTwoWays: Boolean get() = false
     /** id -> ms; Pinger.FAIL for no answer, TESTING while it runs. */
     val pings = mutableStateMapOf<String, Int>()
     /** id -> tab whose ping is in [pings] (0 DNS, 1 VPN): the two tabs measure different things. */
@@ -157,12 +159,20 @@ abstract class Vm {
      * Pings a ribbon's configs. [vpn] (the VPN tab): Xray's real delay, the
      * same number v2rayNG shows; DNS tab: the server's own reply time.
      */
+    /**
+     * 0.5.6: before config pings: puts them on the phone's own network when a
+     * VPN is up and lets them (Under), and says once when another app's VPN
+     * does not, so they go through it.
+     */
+    open suspend fun beforePing() {}
+
     fun pingRibbon(ribbonId: String, vpn: Boolean = false) {
         val r = store.state.value.ribbons.firstOrNull { it.id == ribbonId } ?: return
         if (r.configs.isEmpty()) { toast("این ریبون کانفیگی ندارد"); return }
         r.configs.forEach { pings[it.id] = TESTING; pingTab[it.id] = if (vpn) 1 else 0 }
+        if (vpn) launch { beforePing() }
         if (!vpn) {
-            launch { Pinger.many(r.configs.map { Pinger.target(it) }, pingGate) { id, ms -> pings[id] = ms } }
+            launch { beforePing(); Pinger.many(r.configs.map { Pinger.target(it) }, pingGate) { id, ms -> pings[id] = ms } }
             return
         }
         // each test starts a small Xray core of its own: a few at a time
@@ -174,6 +184,7 @@ abstract class Vm {
         if (pings[c.id] == TESTING) return
         pings[c.id] = TESTING; pingTab[c.id] = if (vpn) 1 else 0
         launch {
+            beforePing()
             val ms = try {
                 pingGate.withPermit { if (vpn) pingVpn(c) else Pinger.one(Pinger.target(c)) }
             } catch (e: Throwable) { pings[c.id] = Pinger.FAIL; throw e }

@@ -167,7 +167,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        override fun installUpdate() {
+        /** 0.5.6: X1 is outside its own Xray VPN, so "without" is simply the phone's own network. */
+        override val updateTwoWays: Boolean get() = updateProxy() != null
+
+        override fun installUpdate(viaVpn: Boolean) {
             val r = updateRel ?: return
             if (updatePct >= 0) return
             // Android 8+: X1 needs "install unknown apps" once
@@ -179,13 +182,14 @@ class MainActivity : ComponentActivity() {
                 return
             }
             updatePct = 0
-            updateNote = if (updateProxy() != null) "دانلود از راه VPN…" else "دانلود مستقیم (VPN خاموش است)…"
+            val px = if (viaVpn) updateProxy() else null
+            updateNote = if (px != null) "دانلود از راه VPN…" else if (updateTwoWays) "دانلود بدون VPN…" else "دانلود مستقیم (VPN خاموش است)…"
             lifecycleScope.launch {
                 try {
                     val f = java.io.File(java.io.File(cacheDir, "updates"), "X1-${r.version}.apk")
                     withContext(Dispatchers.IO) {
                         f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
-                        Update.viaVpn(updateProxy()) { px -> Update.download(r, f, px) { p -> runOnUiThread { updatePct = p } } }
+                        Update.download(r, f, px) { p -> runOnUiThread { updatePct = p } }
                     }
                     val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -362,6 +366,17 @@ class MainActivity : ComponentActivity() {
         override fun changeSortByPing(on: Boolean) {
             sortByPing = on
             Saved.prefs(this@MainActivity).edit().putBoolean("sort_by_ping", on).apply()
+        }
+
+        private var toldOtherVpn = false
+
+        override suspend fun beforePing() {
+            withContext(Dispatchers.IO) { Under.refresh(this@MainActivity) }
+            val ours = Xray.status.value.on || DnsVpnService.status.value.on || wg.status.value.upId.isNotEmpty()
+            if (!ours && Under.stuckInside() && !toldOtherVpn) {
+                toldOtherVpn = true
+                toast("VPN برنامه‌ی دیگری روشن است و اجازه نمی‌دهد پینگ‌ها از بیرونش گرفته شود؛ در آن برنامه X1 را مستثنا کنید (v2rayNG: تنظیمات ← Per-app proxy ← حالت Bypass ← X1)")
+            }
         }
 
         override fun changeUsageChart(on: Boolean) {

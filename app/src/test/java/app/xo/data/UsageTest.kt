@@ -19,10 +19,20 @@ class UsageTest {
         u = u.read(5, 50, 0, 0, 4, 103)   // went down: quota reset
         val w = u.week(103)
         assertEquals(7, w.size)
-        assertNull(w[3]) // day 100: nothing before it
+        assertEquals(0L to 0L, w[3]) // day 100: one reading only, so nothing used yet that day
         assertEquals(10L to 100L, w[4])
         assertNull(w[5]) // day 102: no reading
         assertEquals(5L to 50L, w[6])
+    }
+
+    @Test fun firstDayHasAColumnAtOnce() {
+        var u = Usage().read(1000, 9000, 0, 0, 1, 200)
+        assertEquals(0L to 0L, u.week(200)[6])
+        u = u.read(1300, 9500, 0, 0, 2, 200)
+        assertEquals(300L to 500L, u.week(200)[6])
+        // the day's first reading survives a save
+        val back = Usage.fromJson(u.toJson())
+        assertEquals(300L to 500L, back.week(200)[6])
     }
 
     @Test fun keepsFifteenDaysAndRoundTrips() {

@@ -38,7 +38,7 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Bo
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(line, color = if (low) Xo.Bad else Xo.Soft, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            week.last()?.let { (up, down) ->
+            week.last()?.takeIf { it.first + it.second > 0 }?.let { (up, down) ->
                 Text("امروز ↓${Usage.size(down)} ↑${Usage.size(up)}", color = Xo.Soft, fontSize = 10.sp)
             }
         }
@@ -52,7 +52,8 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Bo
                     size = Size(size.width * f, size.height), cornerRadius = CornerRadius(2f, 2f))
             }
         }
-        if (chart && week.any { it != null }) {
+        // 0.5.6: drawn from the first reading on (empty days are a thin line), so it is there at once
+        if (chart) {
             Spacer(Modifier.height(4.dp))
             val max = week.filterNotNull().maxOfOrNull { it.first + it.second }?.coerceAtLeast(1) ?: 1
             // 0.5.5: one wide column a day, download (violet) at the bottom and

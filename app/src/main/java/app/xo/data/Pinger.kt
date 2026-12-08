@@ -30,6 +30,15 @@ object Pinger {
     const val FAIL = -1
     private val rnd = SecureRandom()
 
+    /**
+     * 0.5.6: when another app's VPN carries the phone's traffic and lets apps
+     * go around it, config pings use the phone's own network instead (set by
+     * XoApp from [app.xo.Under]); null = the normal way. The live ping of a
+     * connected tunnel ([tcp]) never uses it.
+     */
+    @Volatile var around: Around? = null
+    interface Around { fun socket(): Socket; fun resolve(host: String): InetAddress }
+
     data class Target(val id: String, val host: String, val port: Int, val mode: Mode, val sni: String = "")
     enum class Mode { TLS, PLAIN, UDP }
 
@@ -58,7 +67,7 @@ object Pinger {
         when (t.mode) {
             Mode.UDP -> icmp(t.host)
             else -> {
-                val ip = try { InetAddress.getByName(t.host) } catch (_: Exception) { return@withContext FAIL }
+                val ip = try { around?.let { a -> try { a.resolve(t.host) } catch (_: Exception) { null } } ?: InetAddress.getByName(t.host) } catch (_: Exception) { return@withContext FAIL }
                 // best of two, so a slow first handshake does not decide it
                 val a = probe(ip, t)
                 val b = if (a >= 0) probe(ip, t) else FAIL
@@ -73,7 +82,7 @@ object Pinger {
     }
 
     private fun probe(ip: InetAddress, t: Target): Int = try {
-        Socket().use { s ->
+        (around?.let { a -> try { a.socket() } catch (_: Exception) { null } } ?: Socket()).use { s ->
             s.soTimeout = 4000
             s.connect(InetSocketAddress(ip, t.port), 4000)
             s.tcpNoDelay = true

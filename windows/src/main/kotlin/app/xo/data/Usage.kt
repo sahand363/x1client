@@ -17,8 +17,11 @@ data class Usage(
     val at: Long = 0,      // when it was read (ms), 0 = never
     val days: List<Day> = emptyList(),
 ) {
-    /** The counters as last read on [day] (days since 1970, local time). */
-    data class Day(val day: Long, val up: Long, val down: Long)
+    /**
+     * The counters as last read on [day] (days since 1970, local time), and
+     * (0.5.6) as first read that day, so the first day already has a column.
+     */
+    data class Day(val day: Long, val up: Long, val down: Long, val up0: Long = up, val down0: Long = down)
 
     val known: Boolean get() = at > 0
     val used: Long get() = up + down
@@ -29,24 +32,28 @@ data class Usage(
 
     /** A new reading at [now] on local day [today]; keeps the last 15 days. */
     fun read(up: Long, down: Long, total: Long, expire: Long, now: Long, today: Long): Usage {
-        val d = days.filter { it.day != today && it.day > today - 15 } + Day(today, up, down)
+        val first = days.firstOrNull { it.day == today }
+        val d = days.filter { it.day != today && it.day > today - 15 } + Day(today, up, down, first?.up0 ?: up, first?.down0 ?: down)
         return Usage(up, down, total, expire, now, d.sortedBy { it.day })
     }
 
     /**
      * The 7 days ending [today], oldest first: (upload, download) used that
-     * day, or null when there is no reading for it (or none before it). A
-     * counter that went down means the quota was reset: that day counts from 0.
+     * day, or null when there is no reading for it. Counted from the last
+     * reading of the day before, or (0.5.6) when there is none, from the
+     * day's first reading. A counter that went down means the quota was
+     * reset: that day counts from 0.
      */
     fun week(today: Long): List<Pair<Long, Long>?> = (today - 6..today).map { d ->
         val cur = days.firstOrNull { it.day == d } ?: return@map null
-        val prev = days.lastOrNull { it.day < d } ?: return@map null
+        val prev = days.lastOrNull { it.day < d }
         fun delta(a: Long, b: Long) = if (a >= b) a - b else a
-        delta(cur.up, prev.up) to delta(cur.down, prev.down)
+        if (prev != null) delta(cur.up, prev.up) to delta(cur.down, prev.down)
+        else delta(cur.up, cur.up0) to delta(cur.down, cur.down0)
     }
 
     fun toJson(): JSONObject = JSONObject().put("up", up).put("down", down).put("total", total).put("expire", expire).put("at", at)
-        .put("days", JSONArray(days.map { JSONArray().put(it.day).put(it.up).put(it.down) }))
+        .put("days", JSONArray(days.map { JSONArray().put(it.day).put(it.up).put(it.down).put(it.up0).put(it.down0) }))
 
     companion object {
         /** `upload=1; download=2; total=3; expire=4` (any order, any spacing); null when there is nothing useful. */
@@ -65,7 +72,7 @@ data class Usage(
             val a = j.optJSONArray("days") ?: JSONArray()
             val days = (0 until a.length()).mapNotNull { i ->
                 val x = a.optJSONArray(i) ?: return@mapNotNull null
-                Day(x.optLong(0), x.optLong(1), x.optLong(2))
+                Day(x.optLong(0), x.optLong(1), x.optLong(2), x.optLong(3, x.optLong(1)), x.optLong(4, x.optLong(2)))
             }
             return Usage(j.optLong("up"), j.optLong("down"), j.optLong("total"), j.optLong("expire"), j.optLong("at"), days)
         }

@@ -669,17 +669,27 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
      * (DNS settings back, VPN and WireGuard down) and closes, so the installer
      * can replace it. Settings and subs stay.
      */
-    fun installUpdate(exit: () -> Unit = updateExit) {
+    /** 0.2.7: X1's VPN or WireGuard is up: the update can go with it or around it (v2rayN's with/without proxy). */
+    val updateTwoWays: Boolean get() = XrayWin.tunnelUp()
+
+    fun installUpdate(viaVpn: Boolean = true, exit: () -> Unit = updateExit) {
         val r = updateRel ?: return
         if (updatePct >= 0) return
         updatePct = 0
-        updateNote = if (updateProxy() != null) "دانلود از راه VPN…" else "دانلود مستقیم (VPN خاموش است)…"
+        val two = updateTwoWays
+        updateNote = if (!two) "دانلود مستقیم (VPN خاموش است)…" else if (viaVpn) "دانلود از راه VPN…" else "دانلود بدون VPN…"
         launch {
             try {
                 val f = java.io.File(java.io.File(Paths.data, "updates"), "X1-windows-${r.version}.msi")
                 withContext(Dispatchers.IO) {
                     f.parentFile?.listFiles()?.forEach { if (it.name != f.name) it.delete() }
-                    app.xo.data.Update.viaVpn(updateProxy()) { px -> app.xo.data.Update.download(r, f, px) { p -> updatePct = p } }
+                    val get = { px: java.net.Proxy? -> app.xo.data.Update.download(r, f, px) { p -> updatePct = p } }
+                    when {
+                        !two -> get(null)
+                        viaVpn -> get(updateProxy())  // Xray's SOCKS; under WireGuard the normal way is the tunnel
+                        // around the tunnel: a throwaway Xray bound to the real adapter (the kill switch lets only xray.exe out)
+                        else -> XrayWin.direct(proxy = true) { px, _ -> get(px) }
+                    }
                 }
                 updateNote = "نصب‌کننده باز می‌شود؛ X1 بسته می‌شود"
                 withContext(Dispatchers.IO) {

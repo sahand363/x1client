@@ -295,6 +295,12 @@ private fun UpdateCard(vm: Vm) {
             Text("به‌روزرسانی X1", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
             when {
                 vm.updatePct >= 0 -> Text("${vm.updatePct}٪", color = Xo.Teal, fontSize = 13.sp)
+                rel != null && vm.updateTwoWays -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 0.5.6: like v2rayN's "with proxy" / "without proxy"
+                    SmallBtn("نصب با VPN", Xo.Teal) { vm.installUpdate(viaVpn = true) }
+                    Spacer(Modifier.width(6.dp))
+                    SmallBtn("بدون VPN", Xo.Soft) { vm.installUpdate(viaVpn = false) }
+                }
                 rel != null -> SmallBtn("نصب ${rel.version}", Xo.Teal) { vm.installUpdate() }
                 else -> SmallBtn(if (vm.updateBusy) "…" else "بررسی", Xo.Teal) { if (!vm.updateBusy) vm.checkUpdate(silent = false) }
             }

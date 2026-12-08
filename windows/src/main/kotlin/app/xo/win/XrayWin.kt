@@ -571,8 +571,31 @@ object XrayWin {
 
     /** 0.2.1: the real adapter to the internet (X1's TUN and the WireGuard adapter, both named X1, left out). */
     fun directIface(): NetRoutes.Choice? {
+        if (!tunnelUp()) return foreignDirect()
         val snap = try { NetRoutes.snapshot() } catch (_: Exception) { null } ?: return null
         return NetRoutes.choose(snap, current = session?.outIface ?: status.value.outIface)
+    }
+
+    @Volatile private var snapAt = 0L
+    @Volatile private var snapLast: NetRoutes.Snapshot? = null
+
+    /** The route table, read at most every 15 s (PowerShell is slow and pings come in bursts). */
+    private fun snapCached(): NetRoutes.Snapshot? {
+        val now = System.currentTimeMillis()
+        if (now - snapAt > 15_000) { snapLast = try { NetRoutes.snapshot() } catch (_: Exception) { null }; snapAt = now }
+        return snapLast
+    }
+
+    /**
+     * 0.2.7: another program's tunnel (v2rayN TUN, another VPN) carries this
+     * PC's traffic: the real adapter to bind pings to, so they measure this
+     * PC's own way to a server and not that tunnel. Null otherwise.
+     */
+    fun foreignDirect(): NetRoutes.Choice? {
+        if (!Paths.isWindows) return null
+        val snap = snapCached() ?: return null
+        if (NetRoutes.foreignTunnel(snap) == null) return null
+        return NetRoutes.physical(snap)
     }
 
     /**
@@ -585,7 +608,6 @@ object XrayWin {
      * bind a source address itself (an HTTP fetch of a sub).
      */
     fun <T> direct(proxy: Boolean = false, block: (java.net.Proxy?, java.net.InetAddress?) -> T): T {
-        if (!tunnelUp()) return block(null, null)
         val c = directIface() ?: return block(null, null)
         val src = c.iface.addrs.firstOrNull { it.matches(Regex("""\d+\.\d+\.\d+\.\d+""")) && !it.startsWith("169.254.") }
             ?.let { try { java.net.InetAddress.getByName(it) } catch (_: Exception) { null } }
@@ -630,7 +652,7 @@ object XrayWin {
         var p: Process? = null
         return try {
             // 0.2.1: while a tunnel is up, the test goes straight out of the real adapter, not through the tunnel
-            cfg.writeText(XrayConfig.forDelay(outbound, port, if (tunnelUp()) directIface()?.alias.orEmpty() else ""))
+            cfg.writeText(XrayConfig.forDelay(outbound, port, directIface()?.alias.orEmpty()))
             val pb = ProcessBuilder(exe.absolutePath, "run", "-c", cfg.absolutePath).directory(Paths.bin).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             pb.environment()["XRAY_LOCATION_ASSET"] = Paths.bin.absolutePath

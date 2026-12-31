@@ -1,36 +1,35 @@
 package app.xo.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,54 +66,84 @@ val XoTabs = listOf(
 )
 
 /**
- * Three tabs, each with its own icon and colour. The selected one sits on a
- * filled pill in its colour that slides between tabs; a green dot marks the
- * tab whose connection is on.
+ * 0.6.0: the three modes as plain tabs across the top (icon, name, a 2dp line
+ * under the one in front, a green dot on the one that is on); no sliding pill.
  */
 @Composable
 fun XoTabBar(sel: Int, connected: List<Boolean>, onSel: (Int) -> Unit) {
-    val spec = XoTabs[sel.coerceIn(0, XoTabs.lastIndex)]
-    val edge by animateColorAsState(spec.color.copy(alpha = 0.45f), tween(350), label = "edge")
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(Xo.Card)
-            .border(1.dp, edge, RoundedCornerShape(50)).padding(4.dp)
-    ) {
-        val w = maxWidth / XoTabs.size
-        val x by animateDpAsState(w * sel, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "x")
-        val fill by animateColorAsState(spec.color, tween(300), label = "fill")
-        val fillDeep by animateColorAsState(spec.deep, tween(300), label = "deep")
-        // the sliding pill (offset follows the layout direction, so it lines up in RTL too)
-        Box(
-            Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(50))
-                .background(Brush.linearGradient(listOf(fill, fillDeep)))
-        )
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(44.dp)) {
             XoTabs.forEachIndexed { i, t ->
                 val on = i == sel
-                val fg by animateColorAsState(if (on) Xo.Bg else t.color.copy(alpha = 0.55f), tween(250), label = "fg$i")
-                val txt by animateColorAsState(if (on) Xo.Bg else Xo.Soft.copy(alpha = 0.75f), tween(250), label = "tx$i")
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { onSel(i) },
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.weight(1f).fillMaxHeight().clickable { onSel(i) }, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(t.icon, null, tint = fg, modifier = Modifier.size(17.dp))
+                        Icon(t.icon, null, tint = if (on) t.color else Xo.Dim, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            t.name, color = txt, fontSize = 12.5.sp, letterSpacing = 0.3.sp, maxLines = 1, softWrap = false,
+                            t.name, color = if (on) t.color else Xo.Soft, fontSize = 13.sp, maxLines = 1, softWrap = false,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         )
                         if (connected.getOrElse(i) { false }) {
                             Spacer(Modifier.width(5.dp))
-                            Box(
-                                Modifier.size(8.dp).clip(CircleShape).background(Xo.Live)
-                                    .border(1.5.dp, if (on) Xo.Bg else Xo.Card, CircleShape)
-                            )
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(Xo.Live))
                         }
                     }
+                    if (on) Box(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).fillMaxWidth().height(2.dp)
+                            .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(t.color)
+                    )
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Xo.Line))
+    }
+}
+
+/**
+ * 0.6.0: v2rayNG's top bar: the name on one side; + (import), ⋮ (acts on the
+ * sub in front) and settings on the other.
+ */
+@Composable
+fun TopBar(vm: Vm, version: String, logo: @Composable () -> Unit, onExit: () -> Unit, moreExtra: @Composable (close: () -> Unit) -> Unit = {}) {
+    var add by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        logo()
+        Spacer(Modifier.width(6.dp))
+        Text("X1", color = Xo.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "v$version", color = Xo.Dim, fontSize = 10.sp,
+            style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+        )
+        Spacer(Modifier.weight(1f))
+        TopIcon(Icons.Filled.Settings, "تنظیمات") { vm.settingsOpen = true }
+        Box {
+            TopIcon(Icons.Filled.Add, "افزودن") { add = true }
+            DropdownMenu(add, { add = false }, containerColor = Xo.Card2) {
+                val close = { add = false }
+                if (vm.tab == 2) {
+                    DropdownMenuItem({ Text("از فایل کانفیگ") }, { close(); vm.importReq = "wgfile" })
+                    DropdownMenuItem({ Text("چسباندن متن") }, { close(); vm.importReq = "wgpaste" })
+                    DropdownMenuItem({ Text("از ساب‌هایی که اضافه کرده‌اید") }, { close(); vm.importReq = "wgsub" })
+                } else ImportMenuItems(vm, close)
+            }
+        }
+        Box {
+            TopIcon(Icons.Filled.MoreVert, "منو") { more = true }
+            DropdownMenu(more, { more = false }, containerColor = Xo.Card2) {
+                val close = { more = false }
+                if (vm.tab != 2) MoreMenuItems(vm, vpn = vm.tab == 1, close)
+                moreExtra(close)
+                DropdownMenuItem({ Text("خاموش کردن همه و خروج") }, { close(); onExit() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, tint = Xo.Soft, modifier = Modifier.size(22.dp))
     }
 }

@@ -9,6 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +58,6 @@ fun WgScreen(vm: Vm) {
     val st by vm.store.state.collectAsState()
     val ws by vm.wg.status.collectAsState()
     val ctx = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var fromSub by remember { mutableStateOf(false) }
 
@@ -66,6 +71,16 @@ fun WgScreen(vm: Vm) {
             vm.toast("فایل خوانده نشد")
         }
     }
+    // 0.6.0: the top bar's + menu
+    LaunchedEffect(vm.importReq) {
+        when (vm.importReq) {
+            "wgfile" -> try { pick.launch(arrayOf("*/*")) } catch (_: Exception) {}
+            "wgpaste" -> paste = true
+            "wgsub" -> fromSub = true
+            else -> return@LaunchedEffect
+        }
+        vm.importReq = ""
+    }
 
     LiveLoop(ws.upId, everyMs = 2000) { if (ws.upId.isNotEmpty()) vm.wg.poll() }
     LaunchedEffect(ws.upId) { vm.liveMs = Vm.TESTING; vm.place = null }
@@ -77,29 +92,25 @@ fun WgScreen(vm: Vm) {
         if (vm.place == null) vm.place = app.xo.data.Geo.lookup()
     }
 
-    Column {
-        SectionTitle("تونل‌های وایرگارد") {
-            Box {
-                RoundIcon(Icons.Filled.Add, "افزودن", { menu = true })
-                DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
-                    DropdownMenuItem({ Text("از فایل کانفیگ") }, { menu = false; pick.launch(arrayOf("*/*")) })
-                    DropdownMenuItem({ Text("چسباندن متن") }, { menu = false; paste = true })
-                    DropdownMenuItem({ Text("از ساب‌هایی که اضافه کرده‌اید") }, { menu = false; fromSub = true })
-                }
+    // 0.6.0: the tunnels as a plain list (v2rayNG's rows); the connect button at the bottom turns on the marked one
+    val marked = ws.upId.ifEmpty { vm.wgPick.takeIf { id -> st.tunnels.any { it.id == id } } ?: st.tunnels.firstOrNull()?.id ?: "" }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = BottomRoom)) {
+        if (ws.note.isNotEmpty()) item { Banner(ws.note) }
+        if (st.tunnels.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Gap(30)
+                Text("تونلی نیست", color = Xo.Ink, fontWeight = FontWeight.Medium)
+                Gap(6)
+                Text(
+                    "فایل یا لینک وایرگارد را با + بالای صفحه اضافه کنید. اگر سابی که اضافه کرده‌اید کانفیگ وایرگارد داشته باشد، خودش اینجا می‌آید.",
+                    color = Xo.Soft, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
         }
-        if (ws.note.isNotEmpty()) {
-            Text(ws.note, color = Xo.Bad, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+        items(st.tunnels, key = { it.id }) { t ->
+            TunnelRow(vm, t, marked = t.id == marked, up = ws.upId == t.id, rx = ws.rx, tx = ws.tx, hs = ws.handshake)
+            RowDivider()
         }
-        if (st.tunnels.isEmpty()) {
-            Empty("تونلی نیست", "فایل یا لینک وایرگارد را با + اضافه کنید. اگر سابی که اضافه کرده‌اید کانفیگ وایرگارد داشته باشد، خودش اینجا می‌آید.")
-        }
-        st.tunnels.forEach { t ->
-            TunnelCard(vm, t, up = ws.upId == t.id, busy = ws.busy, rx = ws.rx, tx = ws.tx, hs = ws.handshake)
-            Gap(10)
-        }
-        Gap(6)
-        Text("وایرگارد همه‌ی ترافیک را از سرور می‌برد؛ روشن کردن آن، حالت تحریم‌شکن را خاموش می‌کند و برعکس. کانفیگ‌های وایرگاردِ هر ساب خودکار اینجا می‌آیند.", color = Xo.Dim, fontSize = 12.sp)
     }
 
     if (paste) {
@@ -110,17 +121,17 @@ fun WgScreen(vm: Vm) {
             Gap(8)
             Field(text, { text = it }, "متن فایل یا لینک wireguard://", "[Interface]…", lines = 5, ltr = true)
             Gap(4)
-            Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { text = clip(ctx) }.padding(6.dp))
+            Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { text = clip(ctx) }.padding(6.dp))
         }
     }
     if (fromSub) {
         val subs = st.ribbons.filter { it.sub.isNotBlank() }
         XoDialog("از کدام ساب؟", { fromSub = false }, "بستن", { fromSub = false }, dismiss = "") {
-            if (subs.isEmpty()) Text("هنوز هیچ سابی اضافه نکرده‌اید؛ اول در صفحه‌ی اول با + یک ساب بدهید.", color = Xo.Soft)
+            if (subs.isEmpty()) Text("هنوز هیچ سابی اضافه نکرده‌اید؛ اول در تب DNS یا VPN با + یک ساب بدهید.", color = Xo.Soft)
             subs.forEach { r ->
                 Text(
                     r.name, color = Xo.Ink, fontSize = 15.sp,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable {
                         fromSub = false
                         vm.launch {
                             try {
@@ -138,8 +149,35 @@ fun WgScreen(vm: Vm) {
     }
 }
 
+/** 0.6.0: the WireGuard tab's connect bar: the tunnel that is on (or will be), live ping and traffic. */
 @Composable
-private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, tx: Long, hs: Long) {
+fun WgBottom(vm: Vm) {
+    val st by vm.store.state.collectAsState()
+    val ws by vm.wg.status.collectAsState()
+    val up = st.tunnels.firstOrNull { it.id == ws.upId }
+    val pick = up ?: st.tunnels.firstOrNull { it.id == vm.wgPick } ?: st.tunnels.firstOrNull()
+    BottomBar(
+        title = when {
+            up != null -> up.name
+            ws.busy -> "در حال وصل شدن…"
+            else -> "متصل نیست"
+        },
+        detail = when {
+            up != null -> listOfNotNull(
+                pingPart(vm.liveMs), vm.place?.let { "${it.flag} ${it.country}" }, "↓${bytes(ws.rx)} ↑${bytes(ws.tx)}",
+            ).joinToString("  ·  ")
+            pick != null -> pick.name
+            else -> "اول با + یک تونل اضافه کنید"
+        },
+        on = up != null, busy = ws.busy,
+        // 0.5.2: WireGuard has no ping until it is connected
+        onTap = { if (up != null) vm.liveTick++ else vm.toast("پینگ وایرگارد بعد از وصل شدن، از داخل خود تونل گرفته می‌شود") },
+        onToggle = { if (up != null) vm.stopWg() else if (pick != null) vm.startWg(pick) else vm.toast("اول با + یک تونل اضافه کنید") },
+    )
+}
+
+@Composable
+private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, tx: Long, hs: Long) {
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
@@ -149,20 +187,24 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
     // 0.4.9 (issue #1, finding 5): a file that is not a full tunnel, or has no DNS, leaks
     val leak = remember(t.conf) { app.xo.data.WgCheck.check(t.conf).warning() }
     val accent = LocalAccent.current.color
-    XoCard(accent = if (up) accent else null) {
-        Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+            .background(if (marked) accent.copy(alpha = 0.05f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable {
+                vm.wgPick = t.id
+                // like a config in the VPN tab: while another tunnel is on, a tap moves to this one
+                val upId = vm.wg.status.value.upId
+                if (upId.isNotEmpty() && upId != t.id) vm.startWg(t)
+            }
+    ) {
+        SelBar(marked)
+        Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (up) Xo.Live else Xo.Line))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.name, color = Xo.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(endpoint, color = Xo.Soft, fontSize = 12.sp, maxLines = 1)
-                }
+                Text(t.name, Modifier.weight(1f), color = Xo.Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // 0.5.2: no ping until connected; then WireGuard's own, through the tunnel
-                if (up) { PingChip(vm.liveMs) { vm.pingTunnel(t) }; Spacer(Modifier.width(4.dp)) }
-                Switch(up, { on -> if (on) vm.startWg(t) else vm.stopWg() }, enabled = !busy, colors = switchColors())
+                if (up) PingText(vm.liveMs) { vm.pingTunnel(t) }
                 Box {
-                    Icon(Icons.Filled.MoreVert, "گزینه‌ها", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))
+                    RowIcon(Icons.Filled.MoreVert, "گزینه‌ها") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
                         DropdownMenuItem({ Text("تغییر نام") }, { menu = false; rename = true })
                         DropdownMenuItem({ Text("دیدن فایل") }, { menu = false; show = true })
@@ -170,8 +212,9 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
                     }
                 }
             }
+            Text(endpoint, color = Xo.Soft, fontSize = 13.sp, maxLines = 1)
             if (leak != null) {
-                Gap(8)
+                Gap(6)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(leak, color = Xo.Bad, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
@@ -182,8 +225,7 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
                 }
             }
             if (up) {
-                LiveLine(vm)
-                Gap(10)
+                Gap(6)
                 val ago = if (hs > 0) ((System.currentTimeMillis() - hs) / 1000).coerceAtLeast(0) else -1
                 Text(
                     "↓ ${bytes(rx)}   ↑ ${bytes(tx)}   ·   " + if (ago < 0) "در انتظار دست‌دادن…" else "آخرین دست‌دادن ${ago} ثانیه پیش",
@@ -205,7 +247,7 @@ private fun TunnelCard(vm: Vm, t: WgTun, up: Boolean, busy: Boolean, rx: Long, t
             Text(
                 t.conf, color = Xo.Ink, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
                 style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Xo.Bg).horizontalScroll(rememberScrollState()).padding(12.dp)
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Xo.Bg).horizontalScroll(rememberScrollState()).padding(12.dp)
             )
         }
     }

@@ -32,7 +32,11 @@ fun main(args: Array<String>) {
                     Cfg("c2", "Iran-entry", "VLESS", "198.51.100.7", 443, "k", v1.replace("203.0.113.5", "198.51.100.7")),
                     Cfg("c3", "tuic test", "TUIC", "198.51.100.9", 443, "k", "tuic://u:p@198.51.100.9:443#t"),
                 ), entries = listOf("198.51.100.7"), hours = 24),
-                Ribbon("r2", "02"),
+                Ribbon("r2", "Personal", "", listOf(
+                    Cfg("c4", "🇳🇱 Amsterdam", "VLESS · ws · tls", "nl.example.net", 443, "k", v1),
+                    Cfg("c5", "🇫🇮 Helsinki", "Trojan · tls", "fi.example.net", 8443, "k", v1),
+                )),
+                Ribbon("r3", "Free Servers", "https://free.example.org/sub"),
             ),
             tunnels = listOf(WgTun("w1", "01 · gaming", "[Interface]\nPrivateKey = x\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = y\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.5:51820\n", "r1")),
             selected = "c1",

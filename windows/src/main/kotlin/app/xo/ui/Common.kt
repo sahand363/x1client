@@ -37,9 +37,9 @@ fun XoCard(modifier: Modifier = Modifier, accent: Color? = null, content: @Compo
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(Xo.Card)
-            .border(if (accent != null) 1.5.dp else 1.dp, accent ?: Xo.Line, RoundedCornerShape(22.dp))
+            .border(if (accent != null) 1.5.dp else 1.dp, accent ?: Xo.Line, RoundedCornerShape(8.dp))
     ) { content() }
 }
 
@@ -57,7 +57,7 @@ fun Chip(text: String, color: Color = LocalAccent.current.color, ltr: Boolean = 
         text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
         style = androidx.compose.material3.LocalTextStyle.current.copy(
             textDirection = if (ltr) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Rtl),
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 2.dp)
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 2.dp)
     )
 }
 
@@ -81,7 +81,7 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, placeholder:
         value, onChange, label = { Text(label) },
         placeholder = { if (placeholder.isNotEmpty()) Text(placeholder, color = Xo.Dim) },
         singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 8,
-        colors = xoFieldColors(), shape = RoundedCornerShape(14.dp),
+        colors = xoFieldColors(), shape = RoundedCornerShape(6.dp),
         textStyle = androidx.compose.ui.text.TextStyle(
             fontFamily = if (ltr) androidx.compose.ui.text.font.FontFamily.Monospace else Vazir, fontSize = if (ltr) 12.sp else 15.sp,
             textDirection = if (ltr) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Content,
@@ -97,7 +97,7 @@ fun XoDialog(
 ) {
     val accent = LocalAccent.current.color
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Xo.Card, shape = RoundedCornerShape(26.dp),
+        onDismissRequest = onDismiss, containerColor = Xo.Card, shape = RoundedCornerShape(10.dp),
         title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
         text = { Column { content() } },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, color = if (danger) Xo.Bad else accent, fontWeight = FontWeight.Bold) } },
@@ -140,7 +140,7 @@ fun CrashDialog(text: String, close: () -> Unit) {
         Text("گزارش خطا پایین است. «کپی» را بزنید و برای ما بفرستید تا درستش کنیم.", color = Xo.Soft, fontSize = 13.sp)
         Gap(8)
         Box(
-            Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp)).background(Xo.Bg)
+            Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(6.dp)).background(Xo.Bg)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
         ) {
             Text(
@@ -166,3 +166,36 @@ fun openUrl(url: String) = try { java.awt.Desktop.getDesktop().browse(java.net.U
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun Modifier.onSecondaryClick(f: () -> Unit): Modifier =
     this.onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { if (it.buttons.isSecondaryPressed) f() }
+
+/** 0.6.0: a small square-cornered button that can also show on/off (the DNS tab's tools). */
+@Composable
+fun ToolChip(text: String, on: Boolean? = null, busy: Boolean = false, onClick: () -> Unit) {
+    val a = LocalAccent.current.color
+    val lit = on == true
+    Box(
+        Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(if (lit) a.copy(alpha = 0.14f) else Xo.Card2)
+            .border(1.dp, if (lit) a.copy(alpha = 0.6f) else Xo.Line, RoundedCornerShape(6.dp))
+            .clickable(enabled = !busy, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(color = a, strokeWidth = 1.5.dp, modifier = Modifier.size(14.dp))
+        else Text((if (lit) "✓ " else "") + text, color = if (lit || on == null) a else Xo.Soft, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** 0.6.0: one line of warning across the screen; a tap explains. */
+@Composable
+fun Banner(text: String, color: Color = Xo.Bad, onClick: (() -> Unit)? = null) {
+    Text(
+        text, color = color, fontSize = 12.sp,
+        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(color.copy(alpha = 0.08f)).padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+/** 0.6.0: a ping for the status bar ("پینگ 84ms", "بی‌پاسخ"). */
+fun pingPart(ms: Int): String = when {
+    ms == Vm.TESTING -> "در حال تست…"
+    ms < 0 -> "بی‌پاسخ"
+    else -> "پینگ ${ms}ms"
+}

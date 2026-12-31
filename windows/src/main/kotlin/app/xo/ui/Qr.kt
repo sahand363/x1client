@@ -30,13 +30,26 @@ object Qr {
             mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L)
         )
     } catch (_: Exception) { null }
+
+    /** 0.6.0: reads a QR code from a picture's pixels (ARGB, row by row): for "import from a QR picture". */
+    fun read(pixels: IntArray, w: Int, h: Int): String? {
+        val src = com.google.zxing.RGBLuminanceSource(w, h, pixels)
+        val hints = mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true, com.google.zxing.DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE))
+        for (bin in listOf(com.google.zxing.common.HybridBinarizer(src), com.google.zxing.common.GlobalHistogramBinarizer(src))) {
+            try { return com.google.zxing.MultiFormatReader().decode(com.google.zxing.BinaryBitmap(bin), hints).text } catch (_: Exception) {}
+        }
+        // a light code on a dark screen
+        return try {
+            com.google.zxing.MultiFormatReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(src.invert())), hints).text
+        } catch (_: Exception) { null }
+    }
 }
 
 /** Black on white, with a white margin, so any camera reads it in dark mode too. */
 @Composable
 fun QrImage(text: String, modifier: Modifier = Modifier) {
     val m = remember(text) { Qr.matrix(text) } ?: return
-    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(12.dp)) {
+    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(Color.White).padding(12.dp)) {
         val n = m.width
         val cell = size.width / n
         for (y in 0 until n) for (x in 0 until n) {

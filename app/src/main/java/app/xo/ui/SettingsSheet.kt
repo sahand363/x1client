@@ -51,7 +51,7 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
     }
     ModalBottomSheet(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Xo.Card, contentColor = Xo.Ink, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = Xo.Card, contentColor = Xo.Ink, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
@@ -61,15 +61,15 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
                 Text("تنظیمات", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Xo.Ink, modifier = Modifier.weight(1f))
                 // 0.4.5: a clear way back besides the phone's Back (same as Windows 0.1.3)
                 androidx.compose.foundation.layout.Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Xo.Card2).border(1.dp, Xo.Line, RoundedCornerShape(50))
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(Xo.Card2).border(1.dp, Xo.Line, RoundedCornerShape(6.dp))
                         .clickable(onClick = onClose).padding(horizontal = 14.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("✕  بستن", color = Xo.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
             }
             Gap(16)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-                    .border(1.dp, if (vm.iranDirect) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+                    .border(1.dp, if (vm.iranDirect) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
                     .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,8 +89,8 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
             }
             Gap(14)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-                    .border(1.dp, if (vm.sortByPing) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+                    .border(1.dp, if (vm.sortByPing) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
                     .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,8 +108,8 @@ fun SettingsSheet(vm: Vm, onClose: () -> Unit) {
             }
             Gap(14)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-                    .border(1.dp, if (vm.usageChart) Xo.Violet.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+                    .border(1.dp, if (vm.usageChart) Xo.Violet.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
                     .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,8 +151,8 @@ private fun Overrides(vm: Vm) {
     val changed = vpn.trim() != st.alwaysVpn || direct.trim() != st.alwaysDirect
     val bad = remember(vpn, direct) { app.xo.xray.XrayConfig.parseList(vpn).bad + app.xo.xray.XrayConfig.parseList(direct).bad }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, if (changed) Xo.Gold.copy(alpha = 0.5f) else Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, if (changed) Xo.Gold.copy(alpha = 0.5f) else Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
     ) {
         Text("استثناها", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -188,8 +188,8 @@ private fun LearnedSites(vm: Vm) {
     var ask by remember { mutableStateOf(false) }
     val n = st.learnedIr.size
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,8 +221,8 @@ private fun LearnedSites(vm: Vm) {
 private fun AutoPingCard(vm: Vm) {
     val on = vm.autoPingMin > 0
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, if (on) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, if (on) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
     ) {
         Text("پینگ خودکار و رفتن روی سریع‌ترین", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -264,9 +264,9 @@ private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier,
         text, color = if (selected) Xo.Teal else Xo.Soft, fontSize = 11.sp, maxLines = 1,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = modifier.clip(RoundedCornerShape(50))
+        modifier = modifier.clip(RoundedCornerShape(6.dp))
             .background(if (selected) Xo.Teal.copy(alpha = 0.14f) else Xo.Card)
-            .border(1.dp, if (selected) Xo.Teal.copy(alpha = 0.6f) else Xo.Line, RoundedCornerShape(50))
+            .border(1.dp, if (selected) Xo.Teal.copy(alpha = 0.6f) else Xo.Line, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick).padding(vertical = 7.dp)
     )
 }
@@ -284,8 +284,8 @@ private fun KillSwitchCard() {
     val xs by app.xo.xray.Xray.status.collectAsState()
     val known = xs.on && android.os.Build.VERSION.SDK_INT >= 29
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, if (known && xs.lockdown) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, if (known && xs.lockdown) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
     ) {
         Text("قطع اینترنت وقتی VPN قطع است (Kill switch)", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -323,8 +323,8 @@ private fun KillSwitchCard() {
 private fun UpdateCard(vm: Vm) {
     val rel = vm.updateRel
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, if (rel != null) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, if (rel != null) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -367,8 +367,8 @@ private fun SplitCard(vm: Vm, windows: Boolean) {
     val changed = next != st.split
     val on = mode != Split.Mode.OFF
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Xo.Card2)
-            .border(1.dp, if (changed) Xo.Gold.copy(alpha = 0.5f) else if (st.split.active) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Xo.Card2)
+            .border(1.dp, if (changed) Xo.Gold.copy(alpha = 0.5f) else if (st.split.active) Xo.Teal.copy(alpha = 0.45f) else Xo.Line, RoundedCornerShape(6.dp))
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
     ) {
         Text("تونل جداگانه (Split tunnel)", color = Xo.Ink, fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -398,7 +398,7 @@ private fun SplitCard(vm: Vm, windows: Boolean) {
                         if (!windows && labels[id] != null) Text(id, color = Xo.Dim, fontSize = 10.sp, maxLines = 1)
                     }
                     Text("✕", color = Xo.Soft, fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { apps = apps - id }.padding(horizontal = 10.dp, vertical = 4.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { apps = apps - id }.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
             if (apps.isEmpty()) Text("هنوز برنامه‌ای انتخاب نشده.", color = Xo.Dim, fontSize = 12.sp)

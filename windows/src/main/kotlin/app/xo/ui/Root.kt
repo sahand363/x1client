@@ -59,70 +59,38 @@ import app.xo.win.Paths
 import app.xo.win.Version
 import app.xo.win.XrayWin
 
-/** The whole window: top bar, tab bar, the tab, the small power bar, settings, crash report, snackbar. */
+/**
+ * The whole window, laid out like v2rayNG (0.3.0): a slim top bar (+, ⋮,
+ * settings), the three modes as tabs, the subs as tabs over a full-width
+ * list, and the connect button with its status bar at the bottom.
+ */
 @Composable
 fun Root(vm: Vm, crash: String?, onExit: () -> Unit) {
     var crashText by remember { mutableStateOf(crash) }
-    var menu by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     vm.bindSnack(snack)
-    val scroll = rememberScrollState()
-    // once the big power button has scrolled away, a small one follows at the bottom
-    val farDown = with(LocalDensity.current) { scroll.value > 300.dp.toPx() }
     Box(Modifier.fillMaxSize().background(Xo.Bg)) {
-        Column(Modifier.widthIn(max = 620.dp).fillMaxSize().align(Alignment.TopCenter).padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.widthIn(max = 620.dp).fillMaxSize().align(Alignment.TopCenter)) {
+            TopBar(vm, Version.NAME, logo = {
                 // the X1 mark (X and a 1 drawn as an arrow), same as the app icon
-                Image(rememberVectorPainter(X1Icon.Mark), "X1", Modifier.size(64.dp))
-                Row(Modifier.weight(1f).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("XRay One", color = Xo.Dim, fontSize = 12.sp, letterSpacing = 2.sp)
-                    Spacer(Modifier.width(8.dp))
-                    // app version, small and quiet, always left-to-right
-                    Text(
-                        "v" + Version.NAME, color = Xo.Dim, fontSize = 10.sp,
-                        style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Xo.Line, RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 1.dp)
-                    )
-                }
-                Icon(
-                    Icons.Filled.Settings, "تنظیمات", tint = Xo.Soft,
-                    modifier = Modifier.clip(CircleShape).clickable { vm.settingsOpen = true }.padding(8.dp)
-                )
-                Box {
-                    Icon(Icons.Filled.MoreVert, "منو", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))
-                    DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
-                        DropdownMenuItem({ Text("خاموش کردن همه و خروج") }, { menu = false; onExit() })
-                    }
-                }
-            }
+                Image(rememberVectorPainter(X1Icon.Mark), "X1", Modifier.size(36.dp))
+            }, onExit = onExit, moreExtra = { close -> if (vm.tab == 1) ReportMenuItem(vm, close) })
             if (!vm.admin) AdminCard()
             val dns by DnsMode.status.collectAsState()
             val xs by XrayWin.status.collectAsState()
             val ws by vm.wg.status.collectAsState()
             XoTabBar(vm.tab, listOf(dns.on, xs.on, ws.upId.isNotEmpty())) { vm.tab = it }
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 18.dp, bottom = 110.dp)) {
-                    Crossfade(vm.tab, label = "tab") { t ->
-                        TabAccent(t) { when (t) { 0 -> DnsScreen(vm); 1 -> VpnScreen(vm); else -> WgScreen(vm) } }
-                    }
-                }
-                VerticalScrollbar(
-                    rememberScrollbarAdapter(scroll),
-                    // in the side gutter, clear of the cards
-                    Modifier.align(Alignment.CenterEnd).offset(x = 12.dp).fillMaxHeight().padding(vertical = 18.dp),
-                    style = defaultScrollbarStyle().copy(unhoverColor = Xo.Line, hoverColor = Xo.Dim, thickness = 6.dp)
-                )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                TabAccent(vm.tab) { when (vm.tab) { 0 -> DnsScreen(vm); 1 -> VpnScreen(vm); else -> WgScreen(vm) } }
             }
         }
-        AnimatedVisibility(
-            vm.tab != 2 && farDown, Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-        ) { TabAccent(vm.tab) { if (vm.tab == 1) MiniPowerVpn(vm) else MiniPower(vm) } }
+        Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            TabAccent(vm.tab) { when (vm.tab) { 0 -> DnsBottom(vm); 1 -> VpnBottom(vm); else -> WgBottom(vm) } }
+        }
         if (vm.settingsOpen) TabAccent(vm.tab) { SettingsSheet(vm) { vm.settingsOpen = false } }
         crashText?.let { t -> CrashDialog(t) { crashText = null } }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(16.dp)) {
-            Snackbar(it, containerColor = Xo.Card2, contentColor = Xo.Ink, shape = RoundedCornerShape(16.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
+            Snackbar(it, containerColor = Xo.Card2, contentColor = Xo.Ink, shape = RoundedCornerShape(8.dp))
         }
     }
 }
@@ -130,9 +98,8 @@ fun Root(vm: Vm, crash: String?, onExit: () -> Unit) {
 /** X1 runs without admin rights (the user said no to UAC): nothing can be turned on. */
 @Composable
 private fun AdminCard() {
-    Gap(4)
-    XoCard(accent = Xo.Bad.copy(alpha = 0.6f)) {
-        Column(Modifier.padding(16.dp)) {
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { XoCard(accent = Xo.Bad.copy(alpha = 0.6f)) {
+        Column(Modifier.padding(12.dp)) {
             Text("بدون دسترسی Administrator", color = Xo.Bad, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Gap(4)
             Text(
@@ -144,6 +111,5 @@ private fun AdminCard() {
                 if (Elevation.relaunchElevated(listOf("--elevated"))) kotlin.system.exitProcess(0)
             }
         }
-    }
-    Gap(10)
+    } }
 }

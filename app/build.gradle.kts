@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 0.6.0: the version comes from the release tag (CI passes -Px1.version=<tag without "v">),
+// so a tag and the version the app shows can never disagree again (tag v0.5.8 was built as 0.5.7).
+// versionCode grows with it: 0.6.0 -> 600, 0.6.1 -> 601, 1.2.3 -> 10203 (old builds were 1..23).
+val x1Version = (findProperty("x1.version") as String?)?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: "0.6.0"
+val x1Code = x1Version.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+
 android {
     namespace = "app.xo"
     compileSdk = 35
@@ -13,8 +19,8 @@ android {
         applicationId = "app.xo.client"
         minSdk = 24
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.5.7"
+        versionCode = x1Code
+        versionName = x1Version
         // phones only: the Xray and WireGuard native libraries are ~35 MB per ABI
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

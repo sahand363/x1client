@@ -149,6 +149,28 @@ class Store(ctx: Context) {
             vpnSelected = if (s.vpnSelected == cfgId) "" else s.vpnSelected)
     }
 
+    /** 0.6.0: removes [ids] from a ribbon (v2rayNG's "delete the ones that did not answer"). */
+    fun deleteCfgs(ribbonId: String, ids: Set<String>) = edit { s ->
+        s.copy(ribbons = s.ribbons.map { r -> if (r.id == ribbonId) r.copy(configs = r.configs.filterNot { it.id in ids }) else r },
+            selected = if (s.selected in ids) "" else s.selected,
+            vpnSelected = if (s.vpnSelected in ids) "" else s.vpnSelected)
+    }
+
+    /** 0.6.0: drops configs whose link (without its #name) is already in the ribbon; returns how many. */
+    fun dedupe(ribbonId: String): Int {
+        val r = _s.value.ribbons.firstOrNull { it.id == ribbonId } ?: return 0
+        val seen = HashSet<String>()
+        val keep = HashSet<String>()
+        val sel = setOf(_s.value.selected, _s.value.vpnSelected)
+        // a selected config wins over its copies
+        (r.configs.filter { it.id in sel } + r.configs.filterNot { it.id in sel }).forEach { c ->
+            if (seen.add(c.raw.substringBefore('#').trim())) keep += c.id
+        }
+        val drop = r.configs.map { it.id }.filterNot { it in keep }.toSet()
+        if (drop.isNotEmpty()) deleteCfgs(ribbonId, drop)
+        return drop.size
+    }
+
     /** The VPN tab's "always VPN" / "always direct" lists, as typed. */
     fun setSplit(s: Split) = edit { it.copy(split = s) }
 

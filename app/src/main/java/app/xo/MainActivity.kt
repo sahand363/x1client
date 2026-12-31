@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
         vm.usageChart = Saved.prefs(this).getBoolean("usage_chart", true)
         vm.autoPingMin = Saved.prefs(this).getInt("auto_ping_min", 0)
         vm.autoAnyIp = Saved.prefs(this).getBoolean("auto_any_ip", false)
+        vm.subTab = Saved.prefs(this).getString("sub_tab", "") ?: ""
         try {
             val j = org.json.JSONObject(Saved.prefs(this).getString("exit_ips", "{}") ?: "{}")
             j.keys().forEach { k -> vm.exitIps[k] = j.getString(k) }
@@ -364,6 +365,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        override fun saveSubTab(id: String) {
+            Saved.prefs(this@MainActivity).edit().putString("sub_tab", id).apply()
+        }
+
         override fun changeSortByPing(on: Boolean) {
             sortByPing = on
             Saved.prefs(this@MainActivity).edit().putBoolean("sort_by_ping", on).apply()
@@ -465,65 +470,37 @@ class MainActivity : ComponentActivity() {
 private fun entryHint(why: String) =
     if (why.contains("پورت ۸۰")) "\nورودی روی شبکه شما در دسترس نیست؛ ورودی دیگری از سرور ایران امتحان کنید" else ""
 
+/**
+ * 0.6.0: laid out like v2rayNG: a slim top bar (+, ⋮, settings), the three
+ * modes as tabs, then the subs as tabs over a full-width list, and the
+ * connect button with its status bar at the bottom.
+ */
 @Composable
 private fun Root(vm: Vm, crash: String?, onExit: () -> Unit) {
     var crashText by rememberSaveable { mutableStateOf(crash) }
-    var menu by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     vm.bindSnack(snack)
-    val scroll = rememberScrollState()
-    // once the big power button has scrolled away, a small one follows at the bottom
-    val farDown = with(androidx.compose.ui.platform.LocalDensity.current) { scroll.value > 300.dp.toPx() }
     Box(Modifier.fillMaxSize().background(Xo.Bg).safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize()) {
+            app.xo.ui.TopBar(vm, BuildConfig.VERSION_NAME, logo = {
                 // the X1 mark (X and a 1 drawn as an arrow), same as the launcher icon
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(app.xo.R.drawable.ic_launcher_fg), "X1",
-                    Modifier.size(64.dp).padding(0.dp)
-                )
-                Spacer(Modifier.width(0.dp))
-                Row(Modifier.weight(1f).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("XRay One", color = Xo.Dim, fontSize = 12.sp, letterSpacing = 2.sp)
-                    Spacer(Modifier.width(8.dp))
-                    // app version, small and quiet, always left-to-right
-                    Text(
-                        "v" + BuildConfig.VERSION_NAME, color = Xo.Dim, fontSize = 10.sp,
-                        style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Xo.Line, RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 1.dp)
-                    )
-                }
-                Icon(
-                    Icons.Filled.Settings, "تنظیمات", tint = Xo.Soft,
-                    modifier = Modifier.clip(CircleShape).clickable { vm.settingsOpen = true }.padding(8.dp)
-                )
-                Box {
-                    Icon(Icons.Filled.MoreVert, "منو", tint = Xo.Soft, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp))
-                    DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
-                        DropdownMenuItem({ Text("خاموش کردن همه و خروج") }, { menu = false; onExit() })
-                    }
-                }
-            }
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.xo.R.drawable.ic_launcher_fg), "X1", Modifier.size(36.dp))
+            }, onExit = onExit)
             val dns by DnsVpnService.status.collectAsState()
             val xs by Xray.status.collectAsState()
             val ws by vm.wg.status.collectAsState()
             XoTabBar(vm.tab, listOf(dns.on, xs.on, ws.upId.isNotEmpty())) { vm.tab = it }
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 18.dp, bottom = 110.dp)) {
-                Crossfade(vm.tab, label = "tab") { t ->
-                    app.xo.ui.TabAccent(t) { when (t) { 0 -> DnsScreen(vm); 1 -> VpnScreen(vm); else -> WgScreen(vm) } }
-                }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                app.xo.ui.TabAccent(vm.tab) { when (vm.tab) { 0 -> DnsScreen(vm); 1 -> VpnScreen(vm); else -> WgScreen(vm) } }
             }
         }
-        androidx.compose.animation.AnimatedVisibility(
-            vm.tab != 2 && farDown, Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 12.dp),
-            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
-        ) { app.xo.ui.TabAccent(vm.tab) { if (vm.tab == 1) app.xo.ui.MiniPowerVpn(vm) else app.xo.ui.MiniPower(vm) } }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            app.xo.ui.TabAccent(vm.tab) { when (vm.tab) { 0 -> app.xo.ui.DnsBottom(vm); 1 -> app.xo.ui.VpnBottom(vm); else -> app.xo.ui.WgBottom(vm) } }
+        }
         if (vm.settingsOpen) app.xo.ui.TabAccent(vm.tab) { app.xo.ui.SettingsSheet(vm) { vm.settingsOpen = false } }
         crashText?.let { t -> app.xo.ui.CrashDialog(t) { crashText = null } }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
-            Snackbar(it, containerColor = Xo.Card2, contentColor = Xo.Ink, shape = RoundedCornerShape(16.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
+            Snackbar(it, containerColor = Xo.Card2, contentColor = Xo.Ink, shape = RoundedCornerShape(8.dp))
         }
     }
 }

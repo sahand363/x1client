@@ -39,6 +39,60 @@ abstract class Vm {
     /** 0 DNS, 1 VPN, 2 WireGuard; 0.4.5: the app opens on the VPN tab */
     var tab by mutableIntStateOf(1)
     var settingsOpen by mutableStateOf(false)
+
+    /** 0.6.0: the sub tab in front (the DNS and VPN tabs share it), kept across restarts. */
+    var subTab by mutableStateOf("")
+    fun setSub(id: String) { subTab = id; saveSubTab(id) }
+    /** The sub in front, or the first one. */
+    fun currentRibbon(): Ribbon? = store.state.value.ribbons.let { l -> l.firstOrNull { it.id == subTab } ?: l.firstOrNull() }
+    /** 0.6.0: a sub's dialog, opened by the tab's long press or the ⋮ menu: the ribbon's id and what. */
+    var ribbonDlg by mutableStateOf<Pair<String, RibbonDlg>?>(null)
+    /** 0.6.0: the + menu's choice, carried out by the screen (which holds the file pickers). */
+    var importReq by mutableStateOf("")
+    /** 0.6.0: the WireGuard tunnel the connect button turns on: the one up, else the last one tapped. */
+    var wgPick by mutableStateOf("")
+
+    /**
+     * 0.6.0: v2rayNG's "import": sub links (http/https) become subs of their own;
+     * config links go into the hand-made sub [into] (else the first hand-made one,
+     * else a new one); a WireGuard file goes to the WireGuard tab.
+     */
+    fun importText(text: String, into: String = subTab): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) { toast("چیزی برای وارد کردن نیست (کلیپ‌بورد خالی است)"); return false }
+        if (t.contains("[Interface]")) return addWg("", t)
+        val lines = t.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val subs = lines.filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        val rest = lines.filterNot { it in subs }
+        var made = 0
+        for (link in subs) {
+            if (store.state.value.ribbons.any { it.sub.trim() == link }) continue
+            val r = store.addRibbon(app.xo.data.Names.pick(store.names()), link)
+            setSub(r.id); made++
+            launch { refresh(r.id) }
+        }
+        if (rest.isEmpty()) {
+            toast(when { made == 1 -> "ساب اضافه شد؛ در حال دریافت…"; made > 1 -> "$made ساب اضافه شد"; else -> "این ساب از قبل اضافه شده" })
+            return made > 0
+        }
+        val all = store.state.value.ribbons
+        val target = all.firstOrNull { it.id == into && it.sub.isBlank() } ?: all.firstOrNull { it.sub.isBlank() }
+        val r = target ?: store.addRibbon("دستی", "")
+        val (n, w) = store.addManual(r.id, rest.joinToString("\n"))
+        if (n == 0 && w == 0) {
+            if (target == null) store.deleteRibbon(r.id)
+            if (made == 0) toast("لینکی شناخته نشد (vless، vmess، trojan، ss، hy2، tuic، wireguard یا لینک ساب)")
+            return made > 0
+        }
+        if (n > 0) setSub(r.id)
+        toast(when {
+            w == 0 -> "$n کانفیگ به «${r.name}» اضافه شد"
+            n == 0 -> "$w تونل وایرگارد به تب وایرگارد اضافه شد"
+            else -> "$n کانفیگ اضافه شد و $w تونل وایرگارد به تب وایرگارد رفت"
+        } + if (made > 0) " (و $made ساب)" else "")
+        return true
+    }
+    open fun saveSubTab(id: String) {}
     /** Settings: Iranian sites skip the VPN (Xray routing). */
     var iranDirect by mutableStateOf(true)
     /** Settings: order each ribbon's configs by ping (best first, no answer last). */

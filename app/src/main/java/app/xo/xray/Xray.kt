@@ -1,5 +1,6 @@
 package app.xo.xray
 
+import app.xo.data.tl
 import android.content.BroadcastReceiver
 import app.xo.Alerts
 import android.content.ComponentName
@@ -186,7 +187,7 @@ object Xray {
         remote?.let { def.complete(it); return def }
         bound = def
         val ok = try { app.bindService(Intent(app, XrayCtl::class.java), conn, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
-        if (!ok) { bound = null; def.completeExceptionally(IllegalStateException("سرویس VPN باز نشد")) }
+        if (!ok) { bound = null; def.completeExceptionally(IllegalStateException(tl("سرویس VPN باز نشد", "Couldn't open VPN service"))) }
         return def
     }
 

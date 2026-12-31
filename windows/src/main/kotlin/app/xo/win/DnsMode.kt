@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,8 +74,8 @@ object DnsMode {
 
     private fun answer(code: Int): String? = when (code) {
         200 -> null
-        404 -> "ورودی این کلید را نمی‌شناسد (ساب غیرفعال است یا تحریم‌شکن روی این سرور خاموش است)"
-        else -> "پاسخ نامعمول ورودی: $code"
+        404 -> tl("ورودی این کلید را نمی‌شناسد (ساب غیرفعال است یا تحریم‌شکن روی این سرور خاموش است)", "Entry doesn't recognize this key (the sub is inactive or Unblocker is off on this server)")
+        else -> tl("پاسخ نامعمول ورودی: $code", "Unusual entry reply: $code")
     }
 
     /**
@@ -93,17 +94,17 @@ object DnsMode {
             }
             if (r.v2) {
                 if (!signed) actPrefs.putBoolean("v2:$ip", true)
-                return if (r.code == 403) "ورودی امضای فعال‌سازی را نپذیرفت (${r.code})" else answer(r.code)
+                return if (r.code == 403) tl("ورودی امضای فعال‌سازی را نپذیرفت (${r.code})", "Entry rejected the activation signature (${r.code})") else answer(r.code)
             }
         } catch (e: Exception) {
-            if (signed) return "به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}"
+            if (signed) return tl("به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}", "Couldn't reach the entry (port 80): ${e.javaClass.simpleName}")
         }
-        if (signed) return "ورودی قبلاً فعال‌سازی امضاشده داشت و الان ندارد؛ کلید ساده فرستاده نشد (ممکن است کسی سر راه دستکاری کند)"
+        if (signed) return tl("ورودی قبلاً فعال‌سازی امضاشده داشت و الان ندارد؛ کلید ساده فرستاده نشد (ممکن است کسی سر راه دستکاری کند)", "Entry previously had signed activation and now doesn't; the plain key wasn't sent (someone in between may be tampering)")
         // an older XRay One: the classic link
         return try {
             answer(get("http://$ip/xo-act/$key").code)
         } catch (e: Exception) {
-            "به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}"
+            tl("به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}", "Couldn't reach the entry (port 80): ${e.javaClass.simpleName}")
         }
     }
 
@@ -136,7 +137,7 @@ object DnsMode {
             Crash.mark("DNS on: $ip")
             sc.launch { // before XO-Unblock-Hours runs out
                 val every = (DnsMode.hours * 3600_000L / 3).coerceIn(15 * 60_000L, 3 * 3600_000L)
-                while (isActive) { delay(every); reactivate("زمان‌بندی") }
+                while (isActive) { delay(every); reactivate(tl("زمان‌بندی", "Schedule")) }
             }
             sc.launch { watchNetwork() }
             if (!forceTcp) sc.launch { watchUdp() }
@@ -155,7 +156,7 @@ object DnsMode {
             status.update { it.copy(queries = it.queries + 1, failed = it.failed + if (ok) 0 else 1, tcp = viaTcp) }
         }
         try { l.start() } catch (e: Exception) {
-            throw IllegalStateException("پورت ۵۳ روی این کامپیوتر گرفته است؛ حالت TCP روشن نشد (${e.javaClass.simpleName})")
+            throw IllegalStateException(tl("پورت ۵۳ روی این کامپیوتر گرفته است؛ حالت TCP روشن نشد (${e.javaClass.simpleName})", "Port 53 is taken on this computer; TCP mode didn't start (${e.javaClass.simpleName})"))
         }
         local = l
         return "127.0.0.1"
@@ -169,7 +170,7 @@ object DnsMode {
         for (i in 0 until 4) {
             val err = activate(ip, key)
             if (err == null) { markActivated(); status.update { it.copy(note = "") }; return }
-            status.update { it.copy(note = "فعال‌سازی دوباره ($why) نشد: $err") }
+            status.update { it.copy(note = tl("فعال‌سازی دوباره ($why) نشد: $err", "Reactivation ($why) failed: $err")) }
             delay(3000L * (i + 1))
         }
     }
@@ -184,7 +185,7 @@ object DnsMode {
             last = now
             delay(1500)
             local?.resetAuto()
-            reactivate("شبکه عوض شد")
+            reactivate(tl("شبکه عوض شد", "Network changed"))
             try {
                 guard.refresh(if (local != null) "127.0.0.1" else ip)
             } catch (_: Exception) {}
@@ -210,9 +211,9 @@ object DnsMode {
                 // this network blocks UDP 53: the forwarder goes over TCP from the start
                 val server = startLocal(tcp = true)
                 val r = guard.apply(server)
-                status.update { it.copy(tcp = true, local = true, note = (listOf("UDP 53 در این شبکه جواب نمی‌دهد؛ X1 به TCP رفت") + r.warnings()).joinToString("\n")) }
+                status.update { it.copy(tcp = true, local = true, note = (listOf(tl("UDP 53 در این شبکه جواب نمی‌دهد؛ X1 به TCP رفت", "UDP 53 doesn't respond on this network; X1 switched to TCP")) + r.warnings()).joinToString("\n")) }
             } catch (e: Exception) {
-                status.update { it.copy(note = e.message ?: "رفتن به TCP نشد") }
+                status.update { it.copy(note = e.message ?: tl("رفتن به TCP نشد", "Couldn't switch to TCP")) }
             }
             return
         }
@@ -236,7 +237,7 @@ object DnsMode {
         val ok = if (guard.hasBackup()) guard.restore() else true
         // 0.1.6: a damaged backup is kept aside, not used: say so on the DNS tab
         if (guard.badBackup != null && !status.value.on) status.update {
-            it.copy(note = "فایل پشتیبان DNS خراب بود و کنار گذاشته شد؛ اگر نام سایت‌ها باز نمی‌شود، DNS کارت شبکه را در تنظیمات ویندوز روی خودکار بگذارید")
+            it.copy(note = tl("فایل پشتیبان DNS خراب بود و کنار گذاشته شد؛ اگر نام سایت‌ها باز نمی‌شود، DNS کارت شبکه را در تنظیمات ویندوز روی خودکار بگذارید", "DNS backup file was corrupted and set aside; if site names don't resolve, set the network adapter's DNS to automatic in Windows settings"))
         }
         return ok
     }

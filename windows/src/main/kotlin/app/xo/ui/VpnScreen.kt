@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,11 +43,11 @@ fun VpnScreen(vm: Vm) {
     // 0.3.0: "Iranian sites without VPN" moved to Settings; the subs fill the window
     Column(Modifier.fillMaxSize()) {
         if (xs.blocked) {
-            Banner("اینترنت با کیل‌سوییچ بسته است")
+            Banner(tl("اینترنت با کیل‌سوییچ بسته است", "Internet is blocked by the kill switch"))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                SmallBtn("دوباره وصل شو") { vm.startVpn() }
+                SmallBtn(tl("دوباره وصل شو", "Reconnect")) { vm.startVpn() }
                 Spacer(Modifier.width(8.dp))
-                SmallBtn("خاموش کن و اینترنت را باز کن", color = Xo.Bad) { vm.stopVpn() }
+                SmallBtn(tl("خاموش کن و اینترنت را باز کن", "Turn off and unblock internet"), color = Xo.Bad) { vm.stopVpn() }
             }
         }
         SubsArea(vm, vpn = true, selected = st.vpnSelected, onSelect = { vm.pickVpn(it) }, modifier = Modifier.weight(1f))
@@ -62,18 +63,18 @@ fun VpnBottom(vm: Vm) {
     BottomBar(
         title = when {
             xs.on -> xs.cfgName
-            xs.starting || vm.vpnBusy -> "در حال وصل شدن…"
-            xs.blocked -> "اینترنت با کیل‌سوییچ بسته است"
-            else -> "متصل نیست"
+            xs.starting || vm.vpnBusy -> tl("در حال وصل شدن…", "Connecting…")
+            xs.blocked -> tl("اینترنت با کیل‌سوییچ بسته است", "Internet is blocked by the kill switch")
+            else -> tl("متصل نیست", "Not connected")
         },
         detail = when {
             xs.on -> listOfNotNull(
                 pingPart(vm.vpnMs), vm.vpnPlace?.let { "${it.flag} ${it.country}" }, vm.vpnPlace?.ip,
-                if (xs.iranDirect) "ایران مستقیم" else null, if (xs.killSwitch) "کیل‌سوییچ" else null,
+                if (xs.iranDirect) tl("ایران مستقیم", "Iran direct") else null, if (xs.killSwitch) tl("کیل‌سوییچ", "Kill switch") else null,
             ).joinToString("  ·  ")
             xs.note.isNotEmpty() -> xs.note
             sel != null -> sel.second.name + (vm.pings[sel.second.id]?.let { "  ·  " + pingPart(it) } ?: "")
-            else -> "یک کانفیگ انتخاب کنید"
+            else -> tl("یک کانفیگ انتخاب کنید", "Choose a config")
         },
         on = xs.on, busy = xs.starting || vm.vpnBusy, bad = !xs.on && (xs.note.isNotEmpty() || xs.blocked),
         onTap = { if (xs.on) vm.liveTick++ else sel?.let { vm.pingOne(it.second, vpn = true) } },
@@ -84,5 +85,5 @@ fun VpnBottom(vm: Vm) {
 /** 0.3.0: the diagnostics report, now in the ⋮ menu. */
 @Composable
 fun ReportMenuItem(vm: Vm, close: () -> Unit) {
-    DropdownMenuItem({ Text(if (vm.reportBusy) "در حال ساختن گزارش…" else "گزارش / لاگ (کپی و ذخیره)") }, { close(); vm.report() })
+    DropdownMenuItem({ Text(if (vm.reportBusy) tl("در حال ساختن گزارش…", "Building report…") else tl("گزارش / لاگ (کپی و ذخیره)", "Report / log (copy and save)")) }, { close(); vm.report() })
 }

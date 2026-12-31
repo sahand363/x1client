@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,15 +32,17 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Bo
     val left = u.daysLeft()
     val line = buildString {
         append(Usage.size(u.used))
-        if (u.total > 0) append(" از ").append(Usage.size(u.total))
-        append(if (left == null) "  ·  بدون تاریخ پایان" else if (left == 0) "  ·  تمام شده" else "  ·  $left روز مانده")
+        if (u.total > 0) append(tl(" از ", " of ")).append(Usage.size(u.total))
+        append(if (left == null) tl("  ·  بدون تاریخ پایان", "  ·  no end date") else if (left == 0) tl("  ·  تمام شده", "  ·  expired") else tl("  ·  $left روز مانده", "  ·  $left days left"))
     }
+    // 0.6.0: in English the screen reads left to right, so the bar and the days run that way too
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val low = (u.total > 0 && u.used >= u.total * 0.9) || (left != null && left <= 3)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(line, color = if (low) Xo.Bad else Xo.Soft, fontSize = 11.sp, modifier = Modifier.weight(1f))
             week.last()?.takeIf { it.first + it.second > 0 }?.let { (up, down) ->
-                Text("امروز ↓${Usage.size(down)} ↑${Usage.size(up)}", color = Xo.Soft, fontSize = 10.sp)
+                Text(tl("امروز ↓${Usage.size(down)} ↑${Usage.size(up)}", "Today ↓${Usage.size(down)} ↑${Usage.size(up)}"), color = Xo.Soft, fontSize = 10.sp)
             }
         }
         if (u.total > 0) {
@@ -48,7 +51,7 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Bo
             Canvas(Modifier.fillMaxWidth().height(3.dp)) {
                 drawRoundRect(Xo.Line, cornerRadius = CornerRadius(2f, 2f))
                 // right to left: the used part starts at the right edge
-                drawRoundRect(if (low) Xo.Bad else accent, topLeft = Offset(size.width * (1 - f), 0f),
+                drawRoundRect(if (low) Xo.Bad else accent, topLeft = Offset(if (rtl) size.width * (1 - f) else 0f, 0f),
                     size = Size(size.width * f, size.height), cornerRadius = CornerRadius(2f, 2f))
             }
         }
@@ -64,7 +67,7 @@ fun UsageStrip(u: Usage, accent: Color, modifier: Modifier = Modifier, chart: Bo
                 val r = CornerRadius(3f, 3f)
                 week.forEachIndexed { i, d ->
                     // oldest on the right, today on the left (reads right to left)
-                    val x = size.width - slot * (i + 1) + (slot - w) / 2
+                    val x = if (rtl) size.width - slot * (i + 1) + (slot - w) / 2 else slot * i + (slot - w) / 2
                     val a = if (i == week.lastIndex) 1f else 0.75f
                     if (d == null || d.first + d.second <= 0) {
                         drawRoundRect(Xo.Line, Offset(x, size.height - 2f), Size(w, 2f), r)

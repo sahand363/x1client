@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,7 +57,7 @@ fun Chip(text: String, color: Color = LocalAccent.current.color, ltr: Boolean = 
     Text(
         text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
         style = androidx.compose.material3.LocalTextStyle.current.copy(
-            textDirection = if (ltr) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Rtl),
+            textDirection = if (ltr || app.xo.data.Lang.en) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Rtl),
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 2.dp)
     )
 }
@@ -93,7 +94,7 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, placeholder:
 @Composable
 fun XoDialog(
     title: String, onDismiss: () -> Unit, confirm: String, onConfirm: () -> Unit,
-    dismiss: String = "انصراف", danger: Boolean = false, content: @Composable () -> Unit,
+    dismiss: String = tl("انصراف", "Cancel"), danger: Boolean = false, content: @Composable () -> Unit,
 ) {
     val accent = LocalAccent.current.color
     AlertDialog(
@@ -133,11 +134,11 @@ fun LiveLoop(vararg keys: Any?, everyMs: Long, block: suspend () -> Unit) {
 @Composable
 fun CrashDialog(text: String, close: () -> Unit) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    XoDialog("X1 دفعه‌ی قبل بسته شد", close, "کپی", {
+    XoDialog(tl("X1 دفعه‌ی قبل بسته شد", "X1 was closed last time"), close, tl("کپی", "Copy"), {
         try { clip.setText(androidx.compose.ui.text.AnnotatedString(text)) } catch (_: Exception) {}
         close()
-    }, dismiss = "بستن") {
-        Text("گزارش خطا پایین است. «کپی» را بزنید و برای ما بفرستید تا درستش کنیم.", color = Xo.Soft, fontSize = 13.sp)
+    }, dismiss = tl("بستن", "Close")) {
+        Text(tl("گزارش خطا پایین است. «کپی» را بزنید و برای ما بفرستید تا درستش کنیم.", "The error report is below. Tap “Copy” and send it to us so we can fix it."), color = Xo.Soft, fontSize = 13.sp)
         Gap(8)
         Box(
             Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(6.dp)).background(Xo.Bg)
@@ -195,7 +196,7 @@ fun Banner(text: String, color: Color = Xo.Bad, onClick: (() -> Unit)? = null) {
 
 /** 0.6.0: a ping for the status bar ("پینگ 84ms", "بی‌پاسخ"). */
 fun pingPart(ms: Int): String = when {
-    ms == Vm.TESTING -> "در حال تست…"
-    ms < 0 -> "بی‌پاسخ"
-    else -> "پینگ ${ms}ms"
+    ms == Vm.TESTING -> tl("در حال تست…", "Testing…")
+    ms < 0 -> tl("بی‌پاسخ", "No reply")
+    else -> tl("پینگ ${ms}ms", "Ping ${ms}ms")
 }

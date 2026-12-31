@@ -1,5 +1,7 @@
 package app.xo.win
 
+import app.xo.data.tl
+
 /**
  * 0.2.0 (Android 0.4.9, issue #1 finding 1): tells a VPN that dropped on its
  * own (Xray died, a reconnect failed) from one the user turned off, so the
@@ -18,6 +20,6 @@ object DropWatch {
     }
 
     fun text(s: XrayStatus): String =
-        if (s.blocked) "کیل‌سوییچ اینترنت را تا وصل شدن دوباره بسته نگه داشته است."
-        else "ترافیک الان بدون VPN و با آی‌پی واقعی شما می‌رود. دوباره وصل شوید."
+        if (s.blocked) tl("کیل‌سوییچ اینترنت را تا وصل شدن دوباره بسته نگه داشته است.", "Kill switch is keeping the internet blocked until reconnected.")
+        else tl("ترافیک الان بدون VPN و با آی‌پی واقعی شما می‌رود. دوباره وصل شوید.", "Traffic is now going without VPN, with your real IP. Reconnect.")
 }

@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +73,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
      */
     fun importText(text: String, into: String = subTab): Boolean {
         val t = text.trim()
-        if (t.isEmpty()) { toast("چیزی برای وارد کردن نیست (کلیپ‌بورد خالی است)"); return false }
+        if (t.isEmpty()) { toast(tl("چیزی برای وارد کردن نیست (کلیپ‌بورد خالی است)", "Nothing to import (clipboard is empty)")); return false }
         if (t.contains("[Interface]")) return addWg("", t)
         val lines = t.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val subs = lines.filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -85,24 +86,24 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
             launch { refresh(r.id) }
         }
         if (rest.isEmpty()) {
-            toast(when { made == 1 -> "ساب اضافه شد؛ در حال دریافت…"; made > 1 -> "$made ساب اضافه شد"; else -> "این ساب از قبل اضافه شده" })
+            toast(when { made == 1 -> tl("ساب اضافه شد؛ در حال دریافت…", "Sub added; fetching…"); made > 1 -> tl("$made ساب اضافه شد", "$made subs added"); else -> tl("این ساب از قبل اضافه شده", "This sub is already added") })
             return made > 0
         }
         val all = store.state.value.ribbons
         val target = all.firstOrNull { it.id == into && it.sub.isBlank() } ?: all.firstOrNull { it.sub.isBlank() }
-        val r = target ?: store.addRibbon("دستی", "")
+        val r = target ?: store.addRibbon(tl("دستی", "Manual"), "")
         val (n, w) = store.addManual(r.id, rest.joinToString("\n"))
         if (n == 0 && w == 0) {
             if (target == null) store.deleteRibbon(r.id)
-            if (made == 0) toast("لینکی شناخته نشد (vless، vmess، trojan، ss، hy2، tuic، wireguard یا لینک ساب)")
+            if (made == 0) toast(tl("لینکی شناخته نشد (vless، vmess، trojan، ss، hy2، tuic، wireguard یا لینک ساب)", "No link recognized (vless, vmess, trojan, ss, hy2, tuic, wireguard or a sub link)"))
             return made > 0
         }
         if (n > 0) setSub(r.id)
         toast(when {
-            w == 0 -> "$n کانفیگ به «${r.name}» اضافه شد"
-            n == 0 -> "$w تونل وایرگارد به تب وایرگارد اضافه شد"
-            else -> "$n کانفیگ اضافه شد و $w تونل وایرگارد به تب وایرگارد رفت"
-        } + if (made > 0) " (و $made ساب)" else "")
+            w == 0 -> tl("$n کانفیگ به «${r.name}» اضافه شد", "$n configs added to “${r.name}”")
+            n == 0 -> tl("$w تونل وایرگارد به تب وایرگارد اضافه شد", "$w WireGuard tunnels added to the WireGuard tab")
+            else -> tl("$n کانفیگ اضافه شد و $w تونل وایرگارد به تب وایرگارد رفت", "$n configs added and $w WireGuard tunnels moved to the WireGuard tab")
+        } + if (made > 0) tl(" (و $made ساب)", " (and $made subs)") else "")
         return true
     }
     fun saveSubTab(id: String) = Prefs.app.putString("sub_tab", id)
@@ -160,7 +161,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     /** A failure inside a connect or ping shows its text instead of closing the app. */
     private val onError = CoroutineExceptionHandler { _, e ->
         dnsBusy = false; vpnBusy = false
-        toast("خطا: ${e.message ?: e.javaClass.simpleName}")
+        toast(tl("خطا: ${e.message ?: e.javaClass.simpleName}", "Error: ${e.message ?: e.javaClass.simpleName}"))
     }
 
     fun launch(block: suspend CoroutineScope.() -> Unit) { scope.launch(onError, block = block) }
@@ -169,7 +170,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     fun safe(block: () -> Unit) {
         try { block() } catch (e: Throwable) {
             dnsBusy = false; vpnBusy = false
-            toast("خطا: ${e.message ?: e.javaClass.simpleName}")
+            toast(tl("خطا: ${e.message ?: e.javaClass.simpleName}", "Error: ${e.message ?: e.javaClass.simpleName}"))
         }
     }
 
@@ -201,23 +202,23 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         if ((xs.on || xs.starting || xs.blocked) && c.id != xs.cfgId) {
             if (XrayConfig.problem(c.raw) != null) { toast(XrayConfig.problem(c.raw)!!); return }
             connectVpn(c.id)
-            toast("رفتن به «${c.name}» بدون قطع شدن")
+            toast(tl("رفتن به «${c.name}» بدون قطع شدن", "Switch to “${c.name}” without disconnecting"))
         }
     }
 
     private fun needAdmin(): Boolean {
         if (admin) return false
-        toast("X1 بدون دسترسی Administrator باز شده؛ از بالای صفحه «اجرای دوباره با دسترسی ادمین» را بزنید")
+        toast(tl("X1 بدون دسترسی Administrator باز شده؛ از بالای صفحه «اجرای دوباره با دسترسی ادمین» را بزنید", "X1 is running without Administrator access; tap “Run again as admin” at the top of the screen"))
         return true
     }
 
     suspend fun refresh(id: String) {
         try {
             val n = store.refresh(id)
-            val how = if (store.lastOther) "ساب مستقیم (بیرون از تونل) به‌روز شد" else "ساب به‌روز شد"
-            toast(if (n > 0) "$how؛ $n تونل وایرگارد به تب وایرگارد اضافه شد" else how)
+            val how = if (store.lastOther) tl("ساب مستقیم (بیرون از تونل) به‌روز شد", "Sub updated directly (outside the tunnel)") else tl("ساب به‌روز شد", "Sub updated")
+            toast(if (n > 0) tl("$how؛ $n تونل وایرگارد به تب وایرگارد اضافه شد", "$how; $n WireGuard tunnels added to the WireGuard tab") else how)
         } catch (e: Exception) {
-            toast(e.message ?: "ساب دریافت نشد")
+            toast(e.message ?: tl("ساب دریافت نشد", "Couldn't fetch sub"))
         }
     }
 
@@ -236,7 +237,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
      */
     fun pingRibbon(ribbonId: String, vpn: Boolean = false) {
         val r = store.state.value.ribbons.firstOrNull { it.id == ribbonId } ?: return
-        if (r.configs.isEmpty()) { toast("این ریبون کانفیگی ندارد"); return }
+        if (r.configs.isEmpty()) { toast(tl("این ریبون کانفیگی ندارد", "This sub has no configs")); return }
         r.configs.forEach { pings[it.id] = TESTING; pingTab[it.id] = if (vpn) 1 else 0 }
         if (!vpn) {
             launch { Pinger.many(r.configs.map { Pinger.target(it) }, pingGate) { id, ms -> pings[id] = ms } }
@@ -433,7 +434,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 connectVpn(cur); waitVpnOn(cur); continue
             }
             store.selectVpn(c.id)
-            toast("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)")
+            toast(tl("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)", "Auto ping: switching to “${c.name}” (${cand.ms} ms)"))
             return
         }
     }
@@ -488,8 +489,8 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         if (auto) { startAuto(tcp); return@safe }
         // nothing selected: the fastest measured config, else the first one
         val (r, first) = store.cfg(store.state.value.selected)
-            ?: autoPick(vpn = false)?.let { c -> store.select(c.id); toast("انتخاب خودکار: «${c.name}»"); store.cfg(c.id) }
-            ?: run { toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return@safe }
+            ?: autoPick(vpn = false)?.let { c -> store.select(c.id); toast(tl("انتخاب خودکار: «${c.name}»", "Auto select: “${c.name}”")); store.cfg(c.id) }
+            ?: run { toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return@safe }
         dnsBusy = true
         launch {
             // probe from this computer's own network: a tunnel still up would
@@ -509,10 +510,10 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 if (err == null) { pick = c to ip; break } else why = "$ip: $err"
             }
             val (c, ip) = pick ?: run {
-                toast(if (tried.isEmpty()) "آدرس ${first.host} پیدا نشد" else "${tried.size} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why" + entryHint(why))
+                toast(if (tried.isEmpty()) tl("آدرس ${first.host} پیدا نشد", "Address ${first.host} not found") else tl("${tried.size} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why", "Tried ${tried.size} entries and none connected. Last error — $why") + entryHint(why))
                 dnsBusy = false; return@launch
             }
-            if (c.id != first.id) { store.select(c.id); toast("«${first.name}» جواب نداد؛ وصل شد به «${c.name}»") }
+            if (c.id != first.id) { store.select(c.id); toast(tl("«${first.name}» جواب نداد؛ وصل شد به «${c.name}»", "“${first.name}” didn't respond; connected to “${c.name}”")) }
             othersOff(0)
             DnsMode.start(ip, c.key, "${r.name} · ${c.name}", r.hours, tcp)
             dnsBusy = false
@@ -522,7 +523,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     /** Auto: every entry of every ribbon, fastest DNS answer first; the first that activates wins. */
     private fun startAuto(tcp: Boolean) {
         val all = store.state.value.ribbons.flatMap { r -> r.configs.map { r to it } }
-        if (all.isEmpty()) { toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return }
+        if (all.isEmpty()) { toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return }
         dnsBusy = true
         launch {
             othersOff(0)
@@ -545,12 +546,12 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 if (err == null) { pick = c; break } else why = "${c.second}: $err"
             }
             val p = pick ?: run {
-                toast(if (cands.isEmpty()) "هیچ ورودی‌ای به DNS جواب نداد" else "${minOf(cands.size, 8)} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why" + entryHint(why))
+                toast(if (cands.isEmpty()) tl("هیچ ورودی‌ای به DNS جواب نداد", "No entry replied to DNS") else tl("${minOf(cands.size, 8)} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why", "Tried ${minOf(cands.size, 8)} entries and none connected. Last error — $why") + entryHint(why))
                 dnsBusy = false; return@launch
             }
             val (r, c, _) = p.first
             store.select(c.id)
-            toast("خودکار: «${c.name}» · ${p.third}ms")
+            toast(tl("خودکار: «${c.name}» · ${p.third}ms", "Auto: “${c.name}” · ${p.third}ms"))
             othersOff(0)
             DnsMode.start(p.second, c.key, "${r.name} · ${c.name}", r.hours, tcp)
             dnsBusy = false
@@ -576,21 +577,21 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         if (store.cfg(id) != null) { connectVpn(id); return }
         // nothing selected: the fastest measured config, else the first usable one
         val c = autoPick(vpn = true) ?: run {
-            toast(if (store.state.value.ribbons.any { it.configs.isNotEmpty() }) "هیچ کانفیگی در VPN قابل استفاده نیست" else "هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return
+            toast(if (store.state.value.ribbons.any { it.configs.isNotEmpty() }) tl("هیچ کانفیگی در VPN قابل استفاده نیست", "No usable config in VPN") else tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return
         }
         store.selectVpn(c.id)
-        toast("انتخاب خودکار: «${c.name}»")
+        toast(tl("انتخاب خودکار: «${c.name}»", "Auto select: “${c.name}”"))
         connectVpn(c.id)
     }
 
     /** Starts Xray on [cfgId]; DNS and WireGuard go off first (one tunnel at a time). */
     private fun connectVpn(cfgId: String) = safe {
         Crash.mark("VPN connect")
-        val (r, c) = store.cfg(cfgId) ?: run { toast("اول از ساب‌ها یک کانفیگ انتخاب کنید"); return@safe }
+        val (r, c) = store.cfg(cfgId) ?: run { toast(tl("اول از ساب‌ها یک کانفیگ انتخاب کنید", "First select a config from subs")); return@safe }
         val out = try {
             XrayConfig.outbound(c.raw).toString()
         } catch (e: Exception) {
-            toast(e.message ?: "این کانفیگ در VPN کار نمی‌کند"); return@safe
+            toast(e.message ?: tl("این کانفیگ در VPN کار نمی‌کند", "This config doesn't work in VPN")); return@safe
         }
         vpnBusy = true
         launch {
@@ -619,7 +620,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     fun changeSplit(s: app.xo.data.Split) {
         store.setSplit(s)
         val xs = XrayWin.status.value
-        if (xs.on || xs.starting) reconnectVpn("تونل جداگانه ذخیره شد") else toast("تونل جداگانه ذخیره شد")
+        if (xs.on || xs.starting) reconnectVpn(tl("تونل جداگانه ذخیره شد", "Split tunnel saved")) else toast(tl("تونل جداگانه ذخیره شد", "Split tunnel saved"))
     }
 
     /**
@@ -637,20 +638,20 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     fun changeOverrides(alwaysVpn: String, alwaysDirect: String) {
         store.setOverrides(alwaysVpn, alwaysDirect)
         val xs = XrayWin.status.value
-        if (xs.on || xs.starting) reconnectVpn("استثناها ذخیره شد") else toast("استثناها ذخیره شد")
+        if (xs.on || xs.starting) reconnectVpn(tl("استثناها ذخیره شد", "Exceptions saved")) else toast(tl("استثناها ذخیره شد", "Exceptions saved"))
     }
 
     /** Turns learning Iranian sites on/off; a running VPN reconnects. */
     fun changeLearnIr(on: Boolean) {
         store.setLearnIr(on)
-        reconnectVpn(if (on) "یادگیری خودکار روشن شد" else "یادگیری خودکار خاموش شد")
+        reconnectVpn(if (on) tl("یادگیری خودکار روشن شد", "Auto learning turned on") else tl("یادگیری خودکار خاموش شد", "Auto learning turned off"))
     }
 
     /** Forgets every learned Iranian site; applied on the next connect (a running VPN reconnects). */
     fun clearLearned() {
         store.clearLearned()
         val xs = XrayWin.status.value
-        if (xs.on || xs.starting) reconnectVpn("سایت‌های یادگرفته پاک شد") else toast("سایت‌های یادگرفته پاک شد")
+        if (xs.on || xs.starting) reconnectVpn(tl("سایت‌های یادگرفته پاک شد", "Learned sites cleared")) else toast(tl("سایت‌های یادگرفته پاک شد", "Learned sites cleared"))
     }
 
     fun stopVpn() {
@@ -666,7 +667,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         if (xs.on || xs.starting) {
             // reconnect with the new routing, on the config that is connected now
             connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-            toast(if (on) "سایت‌های ایرانی مستقیم؛ VPN دوباره وصل می‌شود" else "همه چیز از VPN؛ VPN دوباره وصل می‌شود")
+            toast(if (on) tl("سایت‌های ایرانی مستقیم؛ VPN دوباره وصل می‌شود", "Iranian sites direct; VPN is reconnecting") else tl("همه چیز از VPN؛ VPN دوباره وصل می‌شود", "Everything through VPN; the VPN reconnects"))
         }
     }
 
@@ -686,20 +687,20 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
     fun changeKillSwitch(on: Boolean) {
         killSwitch = on
         Prefs.app.putBoolean("kill_switch", on)
-        reconnectVpn(if (on) "کیل‌سوییچ روشن شد" else "کیل‌سوییچ خاموش شد")
+        reconnectVpn(if (on) tl("کیل‌سوییچ روشن شد", "Kill switch turned on") else tl("کیل‌سوییچ خاموش شد", "Kill switch turned off"))
     }
 
     fun changeBlockQuic(on: Boolean) {
         blockQuic = on
         Prefs.app.putBoolean("block_quic", on)
-        reconnectVpn(if (on) "QUIC بسته شد" else "QUIC باز شد")
+        reconnectVpn(if (on) tl("QUIC بسته شد", "QUIC blocked") else tl("QUIC باز شد", "QUIC unblocked"))
     }
 
     private fun reconnectVpn(msg: String) {
         val xs = XrayWin.status.value
         if (xs.on || xs.starting) {
             connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-            toast("$msg؛ VPN دوباره وصل می‌شود")
+            toast(tl("$msg؛ VPN دوباره وصل می‌شود", "$msg; VPN is reconnecting"))
         }
     }
 
@@ -713,7 +714,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 val copied = try {
                     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null); true
                 } catch (_: Throwable) { false }
-                toast((if (copied) "گزارش کپی شد" else "گزارش ساخته شد") + (file?.let { " و در ${it.absolutePath} ذخیره شد" } ?: ""))
+                toast((if (copied) tl("گزارش کپی شد", "Report copied") else tl("گزارش ساخته شد", "Report created")) + (file?.let { tl(" و در ${it.absolutePath} ذخیره شد", " and saved to ${it.absolutePath}") } ?: ""))
             } finally { reportBusy = false }
         }
     }
@@ -730,11 +731,11 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                 val r = withContext(Dispatchers.IO) { app.xo.data.Update.viaVpn(updateProxy()) { p -> app.xo.data.Update.latest(Regex("^win-v\\d"), ".msi", p) } }
                 if (r != null && app.xo.data.Update.newer(r.version, app.xo.win.Version.NAME)) {
                     updateRel = r
-                    updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
-                    if (silent) toast("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید")
-                } else if (!silent) updateNote = "X1 به‌روز است (${app.xo.win.Version.NAME})"
+                    updateNote = tl("نسخه‌ی ${r.version} آمده است", "Version ${r.version} is out") + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
+                    if (silent) toast(tl("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید", "A new version of X1 (${r.version}) is out; install it from settings"))
+                } else if (!silent) updateNote = tl("X1 به‌روز است (${app.xo.win.Version.NAME})", "X1 is up to date (${app.xo.win.Version.NAME})")
             } catch (e: Exception) {
-                if (!silent) updateNote = "بررسی نشد: ${e.message ?: e.javaClass.simpleName}"
+                if (!silent) updateNote = tl("بررسی نشد: ${e.message ?: e.javaClass.simpleName}", "Check failed: ${e.message ?: e.javaClass.simpleName}")
             } finally { updateBusy = false }
         }
     }
@@ -752,7 +753,7 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         if (updatePct >= 0) return
         updatePct = 0
         val two = updateTwoWays
-        updateNote = if (!two) "دانلود مستقیم (VPN خاموش است)…" else if (viaVpn) "دانلود از راه VPN…" else "دانلود بدون VPN…"
+        updateNote = if (!two) tl("دانلود مستقیم (VPN خاموش است)…", "Downloading directly (VPN is off)…") else if (viaVpn) tl("دانلود از راه VPN…", "Downloading through VPN…") else tl("دانلود بدون VPN…", "Downloading without VPN…")
         launch {
             try {
                 val f = java.io.File(java.io.File(Paths.data, "updates"), "X1-windows-${r.version}.msi")
@@ -766,13 +767,13 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
                         else -> XrayWin.direct(proxy = true) { px, _ -> get(px) }
                     }
                 }
-                updateNote = "نصب‌کننده باز می‌شود؛ X1 بسته می‌شود"
+                updateNote = tl("نصب‌کننده باز می‌شود؛ X1 بسته می‌شود", "Installer is opening; X1 will close")
                 withContext(Dispatchers.IO) {
                     ProcessBuilder("msiexec", "/i", f.absolutePath, "/passive", "/norestart").start()
                 }
                 exit()
             } catch (e: Exception) {
-                updateNote = "دانلود نشد: ${e.message ?: e.javaClass.simpleName}"
+                updateNote = tl("دانلود نشد: ${e.message ?: e.javaClass.simpleName}", "Download failed: ${e.message ?: e.javaClass.simpleName}")
             } finally { updatePct = -1 }
         }
     }
@@ -800,4 +801,4 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
 
 /** Port 80 of the entry is blocked: that is the user's network, not the app (known for some entries in Iran). */
 fun entryHint(why: String) =
-    if (why.contains("پورت ۸۰")) "\nورودی روی شبکه شما در دسترس نیست؛ ورودی دیگری از سرور ایران امتحان کنید" else ""
+    if ((why.contains("پورت ۸۰") || why.contains("port 80", ignoreCase = true))) tl("\nورودی روی شبکه شما در دسترس نیست؛ ورودی دیگری از سرور ایران امتحان کنید", "\nThe entry isn't reachable on your network; try another entry from the Iran server") else ""

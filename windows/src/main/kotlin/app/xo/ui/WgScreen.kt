@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -58,7 +59,7 @@ fun WgScreen(vm: Vm) {
         if (f != null) try {
             vm.addWg(f.name.substringBeforeLast(".conf"), f.readText())
         } catch (e: Exception) {
-            vm.toast("فایل خوانده نشد")
+            vm.toast(tl("فایل خوانده نشد", "Couldn't read file"))
         }
     }
     // 0.3.0: the top bar's + menu
@@ -89,10 +90,10 @@ fun WgScreen(vm: Vm) {
         if (st.tunnels.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Gap(30)
-                Text("تونلی نیست", color = Xo.Ink, fontWeight = FontWeight.Medium)
+                Text(tl("تونلی نیست", "No tunnels"), color = Xo.Ink, fontWeight = FontWeight.Medium)
                 Gap(6)
                 Text(
-                    "فایل یا لینک وایرگارد را با + بالای صفحه اضافه کنید. اگر سابی که اضافه کرده‌اید کانفیگ وایرگارد داشته باشد، خودش اینجا می‌آید.",
+                    tl("فایل یا لینک وایرگارد را با + بالای صفحه اضافه کنید. اگر سابی که اضافه کرده‌اید کانفیگ وایرگارد داشته باشد، خودش اینجا می‌آید.", "Add a WireGuard file or link with + at the top of the screen. If a sub you've added has a WireGuard config, it shows up here automatically."),
                     color = Xo.Soft, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
@@ -106,18 +107,18 @@ fun WgScreen(vm: Vm) {
     if (paste) {
         var name by remember { mutableStateOf("") }
         var text by remember { mutableStateOf("") }
-        XoDialog("وایرگارد از متن", { paste = false }, "افزودن", { if (vm.addWg(name, text)) paste = false }) {
-            Field(name, { name = it }, "نام (اختیاری)")
+        XoDialog(tl("وایرگارد از متن", "WireGuard from text"), { paste = false }, tl("افزودن", "Add"), { if (vm.addWg(name, text)) paste = false }) {
+            Field(name, { name = it }, tl("نام (اختیاری)", "Name (optional)"))
             Gap(8)
-            Field(text, { text = it }, "متن فایل یا لینک wireguard://", "[Interface]…", lines = 5, ltr = true)
+            Field(text, { text = it }, tl("متن فایل یا لینک wireguard://", "File text or a wireguard:// link"), "[Interface]…", lines = 5, ltr = true)
             Gap(4)
-            Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { text = clipText() }.padding(6.dp))
+            Text(tl("چسباندن از کلیپ‌بورد", "Paste from clipboard"), color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { text = clipText() }.padding(6.dp))
         }
     }
     if (fromSub) {
         val subs = st.ribbons.filter { it.sub.isNotBlank() }
-        XoDialog("از کدام ساب؟", { fromSub = false }, "بستن", { fromSub = false }, dismiss = "") {
-            if (subs.isEmpty()) Text("هنوز هیچ سابی اضافه نکرده‌اید؛ اول در تب DNS یا VPN با + یک ساب بدهید.", color = Xo.Soft)
+        XoDialog(tl("از کدام ساب؟", "From which sub?"), { fromSub = false }, tl("بستن", "Close"), { fromSub = false }, dismiss = "") {
+            if (subs.isEmpty()) Text(tl("هنوز هیچ سابی اضافه نکرده‌اید؛ اول در تب DNS یا VPN با + یک ساب بدهید.", "You haven't added any subs yet; first add a sub with + in the DNS or VPN tab."), color = Xo.Soft)
             subs.forEach { r ->
                 Text(
                     r.name, color = Xo.Ink, fontSize = 15.sp,
@@ -126,9 +127,9 @@ fun WgScreen(vm: Vm) {
                         vm.launch {
                             try {
                                 val n = vm.store.importWg(r.id)
-                                vm.toast(if (n == 0) (if (vm.store.wgCount(r.id) > 0) "تونل‌های این ساب به‌روز شدند" else "این ساب کانفیگ وایرگارد ندارد") else "$n تونل اضافه شد")
+                                vm.toast(if (n == 0) (if (vm.store.wgCount(r.id) > 0) tl("تونل‌های این ساب به‌روز شدند", "This sub's tunnels were updated") else tl("این ساب کانفیگ وایرگارد ندارد", "This sub has no WireGuard configs")) else tl("$n تونل اضافه شد", "$n tunnels added"))
                             } catch (e: Exception) {
-                                vm.toast(e.message ?: "دریافت نشد")
+                                vm.toast(e.message ?: tl("دریافت نشد", "Couldn't fetch"))
                             }
                         }
                     }.background(Xo.Card2).padding(14.dp)
@@ -149,20 +150,20 @@ fun WgBottom(vm: Vm) {
     BottomBar(
         title = when {
             up != null -> up.name
-            ws.busy -> "در حال وصل شدن…"
-            else -> "متصل نیست"
+            ws.busy -> tl("در حال وصل شدن…", "Connecting…")
+            else -> tl("متصل نیست", "Not connected")
         },
         detail = when {
             up != null -> listOfNotNull(
                 pingPart(vm.liveMs), vm.place?.let { "${it.flag} ${it.country}" }, "↓${bytes(ws.rx)} ↑${bytes(ws.tx)}",
             ).joinToString("  ·  ")
             pick != null -> pick.name
-            else -> "اول با + یک تونل اضافه کنید"
+            else -> tl("اول با + یک تونل اضافه کنید", "First add a tunnel with +")
         },
         on = up != null, busy = ws.busy,
         // 0.5.2: WireGuard has no ping until it is connected
-        onTap = { if (up != null) vm.liveTick++ else vm.toast("پینگ وایرگارد بعد از وصل شدن، از داخل خود تونل گرفته می‌شود") },
-        onToggle = { if (up != null) vm.stopWg() else if (pick != null) vm.startWg(pick) else vm.toast("اول با + یک تونل اضافه کنید") },
+        onTap = { if (up != null) vm.liveTick++ else vm.toast(tl("پینگ وایرگارد بعد از وصل شدن، از داخل خود تونل گرفته می‌شود", "After connecting, WireGuard ping is measured from inside the tunnel itself")) },
+        onToggle = { if (up != null) vm.stopWg() else if (pick != null) vm.startWg(pick) else vm.toast(tl("اول با + یک تونل اضافه کنید", "First add a tunnel with +")) },
     )
 }
 
@@ -194,11 +195,11 @@ private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, 
                 // 0.5.2: no ping until connected; then WireGuard's own, through the tunnel
                 if (up) PingText(vm.liveMs) { vm.pingTunnel(t) }
                 Box {
-                    RowIcon(Icons.Filled.MoreVert, "گزینه‌ها") { menu = true }
+                    RowIcon(Icons.Filled.MoreVert, tl("گزینه‌ها", "Options")) { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Xo.Card2) {
-                        DropdownMenuItem({ Text("تغییر نام") }, { menu = false; rename = true })
-                        DropdownMenuItem({ Text("دیدن فایل") }, { menu = false; show = true })
-                        DropdownMenuItem({ Text("حذف", color = Xo.Bad) }, { menu = false; del = true })
+                        DropdownMenuItem({ Text(tl("تغییر نام", "Rename")) }, { menu = false; rename = true })
+                        DropdownMenuItem({ Text(tl("دیدن فایل", "View file")) }, { menu = false; show = true })
+                        DropdownMenuItem({ Text(tl("حذف", "Delete"), color = Xo.Bad) }, { menu = false; del = true })
                     }
                 }
             }
@@ -208,9 +209,9 @@ private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(leak, color = Xo.Bad, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    SmallBtn("اصلاح", Xo.Bad) {
+                    SmallBtn(tl("اصلاح", "Fix"), Xo.Bad) {
                         vm.store.setTunnelConf(t.id, app.xo.data.WgCheck.fix(t.conf))
-                        vm.toast(if (up) "اصلاح شد؛ برای اثر، تونل را یک بار خاموش و روشن کنید" else "اصلاح شد: همه‌ی ترافیک و DNS از تونل می‌رود")
+                        vm.toast(if (up) tl("اصلاح شد؛ برای اثر، تونل را یک بار خاموش و روشن کنید", "Fixed; turn the tunnel off and on once for it to take effect") else tl("اصلاح شد: همه‌ی ترافیک و DNS از تونل می‌رود", "Fixed: all traffic and DNS go through the tunnel"))
                     }
                 }
             }
@@ -218,7 +219,7 @@ private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, 
                 Gap(6)
                 val ago = if (hs > 0) ((System.currentTimeMillis() - hs) / 1000).coerceAtLeast(0) else -1
                 Text(
-                    "↓ ${bytes(rx)}   ↑ ${bytes(tx)}   ·   " + if (ago < 0) "در انتظار دست‌دادن…" else "آخرین دست‌دادن ${ago} ثانیه پیش",
+                    "↓ ${bytes(rx)}   ↑ ${bytes(tx)}   ·   " + if (ago < 0) tl("در انتظار دست‌دادن…", "Waiting for handshake…") else tl("آخرین دست‌دادن ${ago} ثانیه پیش", "Last handshake ${ago} seconds ago"),
                     color = if (ago in 0..180) accent else Xo.Soft, fontSize = 12.sp
                 )
             }
@@ -226,14 +227,14 @@ private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, 
     }
     if (rename) {
         var name by remember { mutableStateOf(t.name) }
-        XoDialog("نام تونل", { rename = false }, "ذخیره", { vm.store.renameTunnel(t.id, name); rename = false }) {
-            Field(name, { name = it }, "نام")
+        XoDialog(tl("نام تونل", "Tunnel name"), { rename = false }, tl("ذخیره", "Save"), { vm.store.renameTunnel(t.id, name); rename = false }) {
+            Field(name, { name = it }, tl("نام", "Name"))
         }
     }
     if (show) {
-        XoDialog(t.name, { show = false }, "کپی", {
+        XoDialog(t.name, { show = false }, tl("کپی", "Copy"), {
             copyText(t.conf); show = false
-        }, dismiss = "بستن") {
+        }, dismiss = tl("بستن", "Close")) {
             Text(
                 t.conf, color = Xo.Ink, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
                 style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
@@ -241,7 +242,7 @@ private fun TunnelRow(vm: Vm, t: WgTun, marked: Boolean, up: Boolean, rx: Long, 
             )
         }
     }
-    if (del) XoDialog("حذف «${t.name}»؟", { del = false }, "حذف", {
+    if (del) XoDialog(tl("حذف «${t.name}»؟", "Delete “${t.name}”?"), { del = false }, tl("حذف", "Delete"), {
         if (up) vm.stopWg()
         vm.store.deleteTunnel(t.id); del = false
     }, danger = true) {}
@@ -252,21 +253,21 @@ fun Vm.addWg(name: String, text: String): Boolean {
     var conf = text.trim()
     var n = name
     if (conf.startsWith("wireguard://") || conf.startsWith("wg://")) {
-        val got = app.xo.data.Links.wgConf(conf) ?: run { toast("لینک وایرگارد درست نیست"); return false }
+        val got = app.xo.data.Links.wgConf(conf) ?: run { toast(tl("لینک وایرگارد درست نیست", "WireGuard link isn't valid")); return false }
         if (n.isBlank()) n = got.first
         conf = got.second
     }
     val err = app.xo.win.WgConf.check(conf)
-    if (err != null) { toast("فایل وایرگارد درست نیست: $err"); return false }
+    if (err != null) { toast(tl("فایل وایرگارد درست نیست: $err", "Invalid WireGuard file: $err")); return false }
     store.addTunnel(n, conf)
     val leak = app.xo.data.WgCheck.check(conf).warning()
-    toast(if (leak == null) "تونل اضافه شد" else "تونل اضافه شد. $leak (دکمه‌ی «اصلاح» روی کارت تونل)")
+    toast(if (leak == null) tl("تونل اضافه شد", "Tunnel added") else tl("تونل اضافه شد. $leak (دکمه‌ی «اصلاح» روی کارت تونل)", "Tunnel added. $leak (“Fix” button on the tunnel card)"))
     return true
 }
 
 /** The Windows file dialog for a .conf file. */
 fun pickConf(): java.io.File? = try {
-    val d = java.awt.FileDialog(null as java.awt.Frame?, "فایل وایرگارد", java.awt.FileDialog.LOAD)
+    val d = java.awt.FileDialog(null as java.awt.Frame?, tl("فایل وایرگارد", "WireGuard file"), java.awt.FileDialog.LOAD)
     d.setFilenameFilter { _, n -> n.endsWith(".conf", true) }
     d.file = "*.conf"
     d.isVisible = true

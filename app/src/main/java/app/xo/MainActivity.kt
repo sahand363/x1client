@@ -1,5 +1,6 @@
 package app.xo
 
+import app.xo.data.tl
 import android.Manifest
 import android.content.Intent
 import android.net.VpnService
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
     private var afterVpn: (() -> Unit)? = null
     private val vpnAsk = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val go = afterVpn; afterVpn = null
-        if (r.resultCode == RESULT_OK) go?.invoke() else vm.toast("بدون اجازه‌ی VPN نمی‌شود DNS، VPN یا وایرگارد را روشن کرد")
+        if (r.resultCode == RESULT_OK) go?.invoke() else vm.toast(tl("بدون اجازه‌ی VPN نمی‌شود DNS، VPN یا وایرگارد را روشن کرد", "Without VPN permission, DNS, VPN or WireGuard can't be turned on"))
         vm.dnsBusy = false; vm.vpnBusy = false
     }
     private val notifAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -124,13 +125,13 @@ class MainActivity : ComponentActivity() {
 
     private fun withVpn(go: () -> Unit) {
         val i: Intent? = try { VpnService.prepare(this) } catch (e: Exception) {
-            vm.toast("اجازه‌ی VPN گرفته نشد: ${e.message ?: e.javaClass.simpleName}"); vm.dnsBusy = false; vm.vpnBusy = false; return
+            vm.toast(tl("اجازه‌ی VPN گرفته نشد: ${e.message ?: e.javaClass.simpleName}", "Couldn't get VPN permission: ${e.message ?: e.javaClass.simpleName}")); vm.dnsBusy = false; vm.vpnBusy = false; return
         }
         if (i == null) vm.safe { go() } else {
             afterVpn = { vm.safe { go() } }
             try { vpnAsk.launch(i) } catch (e: Exception) {
                 afterVpn = null; vm.dnsBusy = false; vm.vpnBusy = false
-                vm.toast("صفحه‌ی اجازه‌ی VPN باز نشد: ${e.message ?: e.javaClass.simpleName}")
+                vm.toast(tl("صفحه‌ی اجازه‌ی VPN باز نشد: ${e.message ?: e.javaClass.simpleName}", "Couldn't open VPN permission screen: ${e.message ?: e.javaClass.simpleName}"))
             }
         }
     }
@@ -160,11 +161,11 @@ class MainActivity : ComponentActivity() {
                     val r = withContext(Dispatchers.IO) { Update.viaVpn(updateProxy()) { p -> Update.latest(Regex("^v\\d"), ".apk", p) } }
                     if (r != null && Update.newer(r.version, BuildConfig.VERSION_NAME)) {
                         updateRel = r
-                        updateNote = "نسخه‌ی ${r.version} آمده است" + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
-                        if (silent) toast("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید")
-                    } else if (!silent) updateNote = "X1 به‌روز است (${BuildConfig.VERSION_NAME})"
+                        updateNote = tl("نسخه‌ی ${r.version} آمده است", "Version ${r.version} is out") + (r.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "")
+                        if (silent) toast(tl("نسخه‌ی تازه‌ی X1 (${r.version}) آمده؛ از تنظیمات نصبش کنید", "A new version of X1 (${r.version}) is out; install it from settings"))
+                    } else if (!silent) updateNote = tl("X1 به‌روز است (${BuildConfig.VERSION_NAME})", "X1 is up to date (${BuildConfig.VERSION_NAME})")
                 } catch (e: Exception) {
-                    if (!silent) updateNote = "بررسی نشد: ${e.message ?: e.javaClass.simpleName}"
+                    if (!silent) updateNote = tl("بررسی نشد: ${e.message ?: e.javaClass.simpleName}", "Check failed: ${e.message ?: e.javaClass.simpleName}")
                 } finally { updateBusy = false }
             }
         }
@@ -177,7 +178,7 @@ class MainActivity : ComponentActivity() {
             if (updatePct >= 0) return
             // Android 8+: X1 needs "install unknown apps" once
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-                toast("اجازه‌ی «نصب برنامه‌های ناشناس» را برای X1 روشن کنید و دوباره «نصب» را بزنید")
+                toast(tl("اجازه‌ی «نصب برنامه‌های ناشناس» را برای X1 روشن کنید و دوباره «نصب» را بزنید", "Turn on “Install unknown apps” for X1 and tap “Install” again"))
                 try {
                     startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
                 } catch (_: Exception) {}
@@ -185,7 +186,7 @@ class MainActivity : ComponentActivity() {
             }
             updatePct = 0
             val px = if (viaVpn) updateProxy() else null
-            updateNote = if (px != null) "دانلود از راه VPN…" else if (updateTwoWays) "دانلود بدون VPN…" else "دانلود مستقیم (VPN خاموش است)…"
+            updateNote = if (px != null) tl("دانلود از راه VPN…", "Downloading through VPN…") else if (updateTwoWays) tl("دانلود بدون VPN…", "Downloading without VPN…") else tl("دانلود مستقیم (VPN خاموش است)…", "Downloading directly (VPN is off)…")
             lifecycleScope.launch {
                 try {
                     val f = java.io.File(java.io.File(cacheDir, "updates"), "X1-${r.version}.apk")
@@ -196,9 +197,9 @@ class MainActivity : ComponentActivity() {
                     val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                    updateNote = "نصب‌کننده‌ی اندروید باز شد"
+                    updateNote = tl("نصب‌کننده‌ی اندروید باز شد", "Android installer opened")
                 } catch (e: Exception) {
-                    updateNote = "دانلود نشد: ${e.message ?: e.javaClass.simpleName}"
+                    updateNote = tl("دانلود نشد: ${e.message ?: e.javaClass.simpleName}", "Download failed: ${e.message ?: e.javaClass.simpleName}")
                 } finally { updatePct = -1 }
             }
         }
@@ -206,7 +207,7 @@ class MainActivity : ComponentActivity() {
         /** A failure inside a connect or ping shows its text instead of closing the app. */
         private val onError = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
             dnsBusy = false; vpnBusy = false
-            toast("خطا: ${e.message ?: e.javaClass.simpleName}")
+            toast(tl("خطا: ${e.message ?: e.javaClass.simpleName}", "Error: ${e.message ?: e.javaClass.simpleName}"))
         }
 
         override fun launch(block: suspend CoroutineScope.() -> Unit) { lifecycleScope.launch(onError, block = block) }
@@ -226,8 +227,8 @@ class MainActivity : ComponentActivity() {
             if (auto) { startAuto(tcp); return@safe }
             // nothing selected: the fastest measured config, else the first one
             val (r, first) = store.cfg(store.state.value.selected)
-                ?: autoPick(vpn = false)?.let { c -> store.select(c.id); toast("انتخاب خودکار: «${c.name}»"); store.cfg(c.id) }
-                ?: run { toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return@safe }
+                ?: autoPick(vpn = false)?.let { c -> store.select(c.id); toast(tl("انتخاب خودکار: «${c.name}»", "Auto select: “${c.name}”")); store.cfg(c.id) }
+                ?: run { toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return@safe }
             dnsBusy = true
             launch {
                 // probe from the phone's own network: a WireGuard tunnel still up would
@@ -245,10 +246,10 @@ class MainActivity : ComponentActivity() {
                     if (err == null) { pick = c to ip; break } else why = "$ip: $err"
                 }
                 val (c, ip) = pick ?: run {
-                    toast(if (tried.isEmpty()) "آدرس ${first.host} پیدا نشد" else "${tried.size} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why" + entryHint(why))
+                    toast(if (tried.isEmpty()) tl("آدرس ${first.host} پیدا نشد", "Address ${first.host} not found") else tl("${tried.size} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why", "Tried ${tried.size} entries and none connected. Last error — $why") + entryHint(why))
                     dnsBusy = false; return@launch
                 }
-                if (c.id != first.id) { store.select(c.id); toast("«${first.name}» جواب نداد؛ وصل شد به «${c.name}»") }
+                if (c.id != first.id) { store.select(c.id); toast(tl("«${first.name}» جواب نداد؛ وصل شد به «${c.name}»", "“${first.name}” didn't respond; connected to “${c.name}”")) }
                 if (wg.status.value.upId.isNotEmpty()) wg.down()
                 withVpn {
                     Xray.stop(this@MainActivity)
@@ -261,7 +262,7 @@ class MainActivity : ComponentActivity() {
         /** Auto: every entry of every ribbon, fastest DNS answer first; the first that activates wins. */
         private fun startAuto(tcp: Boolean) {
             val all = store.state.value.ribbons.flatMap { r -> r.configs.map { r to it } }
-            if (all.isEmpty()) { toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return }
+            if (all.isEmpty()) { toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return }
             dnsBusy = true
             launch {
                 if (wg.status.value.upId.isNotEmpty()) wg.down()
@@ -284,12 +285,12 @@ class MainActivity : ComponentActivity() {
                     if (err == null) { pick = c; break } else why = "${c.second}: $err"
                 }
                 val p = pick ?: run {
-                    toast(if (cands.isEmpty()) "هیچ ورودی‌ای به DNS جواب نداد" else "${minOf(cands.size, 8)} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why" + entryHint(why))
+                    toast(if (cands.isEmpty()) tl("هیچ ورودی‌ای به DNS جواب نداد", "No entry replied to DNS") else tl("${minOf(cands.size, 8)} ورودی امتحان شد و هیچ‌کدام وصل نشد. آخرین خطا — $why", "Tried ${minOf(cands.size, 8)} entries and none connected. Last error — $why") + entryHint(why))
                     dnsBusy = false; return@launch
                 }
                 val (r, c, _) = p.first
                 store.select(c.id)
-                toast("خودکار: «${c.name}» · ${p.third}ms")
+                toast(tl("خودکار: «${c.name}» · ${p.third}ms", "Auto: “${c.name}” · ${p.third}ms"))
                 if (wg.status.value.upId.isNotEmpty()) wg.down()
                 withVpn {
                     Xray.stop(this@MainActivity)
@@ -317,10 +318,10 @@ class MainActivity : ComponentActivity() {
             if (store.cfg(id) != null) { connectVpn(id); return }
             // nothing selected: the fastest measured config, else the first usable one
             val c = autoPick(vpn = true) ?: run {
-                toast(if (store.state.value.ribbons.any { it.configs.isNotEmpty() }) "هیچ کانفیگی در VPN قابل استفاده نیست" else "هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return
+                toast(if (store.state.value.ribbons.any { it.configs.isNotEmpty() }) tl("هیچ کانفیگی در VPN قابل استفاده نیست", "No usable config in VPN") else tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return
             }
             store.selectVpn(c.id)
-            toast("انتخاب خودکار: «${c.name}»")
+            toast(tl("انتخاب خودکار: «${c.name}»", "Auto select: “${c.name}”"))
             connectVpn(c.id)
         }
 
@@ -331,12 +332,12 @@ class MainActivity : ComponentActivity() {
             Crash.mark(this@MainActivity, "VPN connect")
             // 0.4.5: the config is gone (deleted, or the sub changed): pick one instead of asking
             val (r, c) = store.cfg(cfgId) ?: autoPick(vpn = true)?.let { p ->
-                store.selectVpn(p.id); toast("انتخاب خودکار: «${p.name}»"); store.cfg(p.id)
-            } ?: run { toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return@safe }
+                store.selectVpn(p.id); toast(tl("انتخاب خودکار: «${p.name}»", "Auto select: “${p.name}”")); store.cfg(p.id)
+            } ?: run { toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return@safe }
             val out = try {
                 XrayConfig.outbound(c.raw).toString()
             } catch (e: Exception) {
-                toast(e.message ?: "این کانفیگ در VPN کار نمی‌کند"); return@safe
+                toast(e.message ?: tl("این کانفیگ در VPN کار نمی‌کند", "This config doesn't work in VPN")); return@safe
             }
             vpnBusy = true
             launch {
@@ -361,7 +362,7 @@ class MainActivity : ComponentActivity() {
             if (xs.on || xs.starting) {
                 // reconnect with the new routing, on the config that is connected now
                 connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-                toast(if (on) "سایت‌های ایرانی مستقیم؛ VPN دوباره وصل می‌شود" else "همه چیز از VPN؛ VPN دوباره وصل می‌شود")
+                toast(if (on) tl("سایت‌های ایرانی مستقیم؛ VPN دوباره وصل می‌شود", "Iranian sites direct; VPN is reconnecting") else tl("همه چیز از VPN؛ VPN دوباره وصل می‌شود", "Everything through VPN; the VPN reconnects"))
             }
         }
 
@@ -381,7 +382,7 @@ class MainActivity : ComponentActivity() {
             val ours = Xray.status.value.on || DnsVpnService.status.value.on || wg.status.value.upId.isNotEmpty()
             if (!ours && Under.stuckInside() && !toldOtherVpn) {
                 toldOtherVpn = true
-                toast("VPN برنامه‌ی دیگری روشن است و اجازه نمی‌دهد پینگ‌ها از بیرونش گرفته شود؛ در آن برنامه X1 را مستثنا کنید (v2rayNG: تنظیمات ← Per-app proxy ← حالت Bypass ← X1)")
+                toast(tl("VPN برنامه‌ی دیگری روشن است و اجازه نمی‌دهد پینگ‌ها از بیرونش گرفته شود؛ در آن برنامه X1 را مستثنا کنید (v2rayNG: تنظیمات ← Per-app proxy ← حالت Bypass ← X1)", "Another app's VPN is on and won't let pings go outside it; exclude X1 in that app (v2rayNG: Settings → Per-app proxy → Bypass mode → X1)"))
             }
         }
 
@@ -416,13 +417,13 @@ class MainActivity : ComponentActivity() {
             when {
                 xs.on || xs.starting -> {
                     connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-                    toast("تونل جداگانه ذخیره شد؛ VPN دوباره وصل می‌شود")
+                    toast(tl("تونل جداگانه ذخیره شد؛ VPN دوباره وصل می‌شود", "Split tunnel saved; VPN is reconnecting"))
                 }
                 wgUp.isNotEmpty() -> {
                     store.state.value.tunnels.firstOrNull { it.id == wgUp }?.let { t -> launch { wg.up(t) } }
-                    toast("تونل جداگانه ذخیره شد؛ وایرگارد دوباره وصل می‌شود")
+                    toast(tl("تونل جداگانه ذخیره شد؛ وایرگارد دوباره وصل می‌شود", "Split tunnel saved; WireGuard is reconnecting"))
                 }
-                else -> toast("تونل جداگانه ذخیره شد")
+                else -> toast(tl("تونل جداگانه ذخیره شد", "Split tunnel saved"))
             }
         }
 
@@ -439,8 +440,8 @@ class MainActivity : ComponentActivity() {
             val xs = Xray.status.value
             if (xs.on || xs.starting) {
                 connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-                toast("استثناها ذخیره شد؛ VPN دوباره وصل می‌شود")
-            } else toast("استثناها ذخیره شد")
+                toast(tl("استثناها ذخیره شد؛ VPN دوباره وصل می‌شود", "Exceptions saved; VPN is reconnecting"))
+            } else toast(tl("استثناها ذخیره شد", "Exceptions saved"))
         }
 
         override fun changeLearnIr(on: Boolean) {
@@ -448,7 +449,7 @@ class MainActivity : ComponentActivity() {
             val xs = Xray.status.value
             if (xs.on || xs.starting) {
                 connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-                toast(if (on) "یادگیری خودکار روشن شد؛ VPN دوباره وصل می‌شود" else "یادگیری خودکار خاموش شد؛ VPN دوباره وصل می‌شود")
+                toast(if (on) tl("یادگیری خودکار روشن شد؛ VPN دوباره وصل می‌شود", "Auto learning turned on; the VPN reconnects") else tl("یادگیری خودکار خاموش شد؛ VPN دوباره وصل می‌شود", "Auto learning turned off; the VPN reconnects"))
             }
         }
 
@@ -460,15 +461,15 @@ class MainActivity : ComponentActivity() {
             val xs = Xray.status.value
             if (xs.on || xs.starting) {
                 connectVpn(if (store.cfg(xs.cfgId) != null) xs.cfgId else store.state.value.vpnSelected)
-                toast("سایت‌های یادگرفته پاک شد؛ VPN دوباره وصل می‌شود")
-            } else toast("سایت‌های یادگرفته پاک شد")
+                toast(tl("سایت‌های یادگرفته پاک شد؛ VPN دوباره وصل می‌شود", "Learned sites cleared; VPN is reconnecting"))
+            } else toast(tl("سایت‌های یادگرفته پاک شد", "Learned sites cleared"))
         }
     }
 }
 
 /** Port 80 of the entry is blocked: that is the user's network, not the app (known for some entries in Iran). */
 private fun entryHint(why: String) =
-    if (why.contains("پورت ۸۰")) "\nورودی روی شبکه شما در دسترس نیست؛ ورودی دیگری از سرور ایران امتحان کنید" else ""
+    if ((why.contains("پورت ۸۰") || why.contains("port 80", ignoreCase = true))) tl("\nورودی روی شبکه شما در دسترس نیست؛ ورودی دیگری از سرور ایران امتحان کنید", "\nThe entry isn't reachable on your network; try another entry from the Iran server") else ""
 
 /**
  * 0.6.0: laid out like v2rayNG: a slim top bar (+, ⋮, settings), the three

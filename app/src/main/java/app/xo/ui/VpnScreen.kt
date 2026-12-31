@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -43,17 +44,17 @@ fun VpnBottom(vm: Vm) {
     BottomBar(
         title = when {
             xs.on -> xs.cfgName
-            xs.starting || vm.vpnBusy -> "در حال وصل شدن…"
-            else -> "متصل نیست"
+            xs.starting || vm.vpnBusy -> tl("در حال وصل شدن…", "Connecting…")
+            else -> tl("متصل نیست", "Not connected")
         },
         detail = when {
             xs.on -> listOfNotNull(
                 pingPart(vm.vpnMs), vm.vpnPlace?.let { "${it.flag} ${it.country}" }, vm.vpnPlace?.ip,
-                if (xs.iranDirect) "ایران مستقیم" else null,
+                if (xs.iranDirect) tl("ایران مستقیم", "Iran direct") else null,
             ).joinToString("  ·  ")
             xs.note.isNotEmpty() -> xs.note
             sel != null -> sel.second.name + (vm.pings[sel.second.id]?.let { "  ·  " + pingPart(it) } ?: "")
-            else -> "یک کانفیگ انتخاب کنید"
+            else -> tl("یک کانفیگ انتخاب کنید", "Choose a config")
         },
         on = xs.on, busy = xs.starting || vm.vpnBusy, bad = !xs.on && xs.note.isNotEmpty(),
         onTap = { if (xs.on) vm.liveTick++ else sel?.let { vm.pingOne(it.second, vpn = true) } },

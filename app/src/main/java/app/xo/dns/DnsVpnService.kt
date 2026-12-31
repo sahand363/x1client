@@ -1,5 +1,6 @@
 package app.xo.dns
 
+import app.xo.data.tl
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -99,8 +100,8 @@ class DnsVpnService : VpnService() {
 
         private fun answer(code: Int): String? = when (code) {
             200 -> null
-            404 -> "ورودی این کلید را نمی‌شناسد (ساب غیرفعال است یا تحریم‌شکن روی این سرور خاموش است)"
-            else -> "پاسخ نامعمول ورودی: $code"
+            404 -> tl("ورودی این کلید را نمی‌شناسد (ساب غیرفعال است یا تحریم‌شکن روی این سرور خاموش است)", "Entry doesn't recognize this key (the sub is inactive or Unblocker is off on this server)")
+            else -> tl("پاسخ نامعمول ورودی: $code", "Unusual entry reply: $code")
         }
 
         /**
@@ -117,17 +118,17 @@ class DnsVpnService : VpnService() {
                 }
                 if (r.v2) {
                     if (!signed) actPrefs?.edit()?.putBoolean("v2:$ip", true)?.apply()
-                    return if (r.code == 403) "ورودی امضای فعال‌سازی را نپذیرفت (${r.code})" else answer(r.code)
+                    return if (r.code == 403) tl("ورودی امضای فعال‌سازی را نپذیرفت (${r.code})", "Entry rejected the activation signature (${r.code})") else answer(r.code)
                 }
             } catch (e: Exception) {
-                if (signed) return "به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}"
+                if (signed) return tl("به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}", "Couldn't reach the entry (port 80): ${e.javaClass.simpleName}")
             }
-            if (signed) return "ورودی قبلاً فعال‌سازی امضاشده داشت و الان ندارد؛ کلید ساده فرستاده نشد (ممکن است کسی سر راه دستکاری کند)"
+            if (signed) return tl("ورودی قبلاً فعال‌سازی امضاشده داشت و الان ندارد؛ کلید ساده فرستاده نشد (ممکن است کسی سر راه دستکاری کند)", "Entry previously had signed activation and now doesn't; the plain key wasn't sent (someone in between may be tampering)")
             // an older XRay One: the classic link
             return try {
                 answer(get("http://$ip/xo-act/$key").code)
             } catch (e: Exception) {
-                "به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}"
+                tl("به ورودی نرسیدیم (پورت ۸۰): ${e.javaClass.simpleName}", "Couldn't reach the entry (port 80): ${e.javaClass.simpleName}")
             }
         }
     }
@@ -188,7 +189,7 @@ class DnsVpnService : VpnService() {
             }
             markActivated()
             if (!PrivateDns.takeOver(this@DnsVpnService)) {
-                status.update { it.copy(note = "Private DNS گوشی روشن است و DNS را دور می‌زند") }
+                status.update { it.copy(note = tl("Private DNS گوشی روشن است و DNS را دور می‌زند", "Phone's Private DNS is on and bypasses DNS")) }
             }
             val b = Builder().setSession("X1 · $name")
                 .addAddress("10.88.0.1", 32)
@@ -199,7 +200,7 @@ class DnsVpnService : VpnService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setMetered(false)
             val fd = try { b.establish() } catch (e: Exception) { null }
             if (fd == null) {
-                status.update { it.copy(starting = false, on = false, note = "اجازه‌ی VPN داده نشد") }
+                status.update { it.copy(starting = false, on = false, note = tl("اجازه‌ی VPN داده نشد", "VPN permission not granted")) }
                 PrivateDns.restore(this@DnsVpnService)
                 stopForegroundCompat(); stopSelf()
                 return@launch
@@ -210,7 +211,7 @@ class DnsVpnService : VpnService() {
             watchNetwork()
             reactivateJob = sc.launch {
                 val every = (hours * 3600_000L / 3).coerceIn(15 * 60_000L, 3 * 3600_000L)
-                while (isActive) { delay(every); reactivate("زمان‌بندی") }
+                while (isActive) { delay(every); reactivate(tl("زمان‌بندی", "Schedule")) }
             }
         }
     }
@@ -225,7 +226,7 @@ class DnsVpnService : VpnService() {
             if (err == null) {
                 markActivated(); status.update { it.copy(note = "") }; return
             }
-            status.update { it.copy(note = "فعال‌سازی دوباره ($why) نشد: $err") }
+            status.update { it.copy(note = tl("فعال‌سازی دوباره ($why) نشد: $err", "Reactivation ($why) failed: $err")) }
             delay(3000L * (i + 1))
         }
     }
@@ -241,7 +242,7 @@ class DnsVpnService : VpnService() {
                 if (first) { first = false; return }
                 // a new network usually means a new public address: activate it
                 autoTcp = false; udpFails.set(0)
-                scope?.launch { delay(1500); reactivate("شبکه عوض شد") }
+                scope?.launch { delay(1500); reactivate(tl("شبکه عوض شد", "Network changed")) }
             }
         }
         try { cm.registerNetworkCallback(req, cb); netCb = cb } catch (_: Exception) {}
@@ -319,9 +320,9 @@ class DnsVpnService : VpnService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, DnsVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "xo") else @Suppress("DEPRECATION") Notification.Builder(this)
-        val n = b.setSmallIcon(R.drawable.ic_stat).setContentTitle("تحریم‌شکن روشن است").setContentText(name)
+        val n = b.setSmallIcon(R.drawable.ic_stat).setContentTitle(tl("تحریم‌شکن روشن است", "Unblocker is on")).setContentText(name)
             .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "خاموش", stop).build()).build()
+            .addAction(Notification.Action.Builder(null, tl("خاموش", "Off"), stop).build()).build()
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
             else startForeground(7, n)

@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -100,14 +101,14 @@ fun Root(vm: Vm, crash: String?, onExit: () -> Unit) {
 private fun AdminCard() {
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { XoCard(accent = Xo.Bad.copy(alpha = 0.6f)) {
         Column(Modifier.padding(12.dp)) {
-            Text("بدون دسترسی Administrator", color = Xo.Bad, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(tl("بدون دسترسی Administrator", "No Administrator access"), color = Xo.Bad, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Gap(4)
             Text(
-                "برای عوض کردن DNS ویندوز، ساختن آداپتور VPN و روشن کردن وایرگارد، X1 باید با دسترسی ادمین اجرا شود. ساب‌ها و پینگ بدون آن هم کار می‌کنند.",
+                tl("برای عوض کردن DNS ویندوز، ساختن آداپتور VPN و روشن کردن وایرگارد، X1 باید با دسترسی ادمین اجرا شود. ساب‌ها و پینگ بدون آن هم کار می‌کنند.", "To change Windows DNS, create the VPN adapter and turn on WireGuard, X1 must run as admin. Subs and ping work without it too."),
                 color = Xo.Soft, fontSize = 12.sp
             )
             Gap(8)
-            if (Paths.isWindows) SmallBtn("اجرای دوباره با دسترسی ادمین", Xo.Gold) {
+            if (Paths.isWindows) SmallBtn(tl("اجرای دوباره با دسترسی ادمین", "Run again as admin"), Xo.Gold) {
                 if (Elevation.relaunchElevated(listOf("--elevated"))) kotlin.system.exitProcess(0)
             }
         }

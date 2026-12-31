@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -117,25 +118,25 @@ fun TopBar(vm: Vm, version: String, logo: @Composable () -> Unit, onExit: () -> 
             style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
         )
         Spacer(Modifier.weight(1f))
-        TopIcon(Icons.Filled.Settings, "تنظیمات") { vm.settingsOpen = true }
+        TopIcon(Icons.Filled.Settings, tl("تنظیمات", "Settings")) { vm.settingsOpen = true }
         Box {
-            TopIcon(Icons.Filled.Add, "افزودن") { add = true }
+            TopIcon(Icons.Filled.Add, tl("افزودن", "Add")) { add = true }
             DropdownMenu(add, { add = false }, containerColor = Xo.Card2) {
                 val close = { add = false }
                 if (vm.tab == 2) {
-                    DropdownMenuItem({ Text("از فایل کانفیگ") }, { close(); vm.importReq = "wgfile" })
-                    DropdownMenuItem({ Text("چسباندن متن") }, { close(); vm.importReq = "wgpaste" })
-                    DropdownMenuItem({ Text("از ساب‌هایی که اضافه کرده‌اید") }, { close(); vm.importReq = "wgsub" })
+                    DropdownMenuItem({ Text(tl("از فایل کانفیگ", "From config file")) }, { close(); vm.importReq = "wgfile" })
+                    DropdownMenuItem({ Text(tl("چسباندن متن", "Paste text")) }, { close(); vm.importReq = "wgpaste" })
+                    DropdownMenuItem({ Text(tl("از ساب‌هایی که اضافه کرده‌اید", "From subs you've added")) }, { close(); vm.importReq = "wgsub" })
                 } else ImportMenuItems(vm, close)
             }
         }
         Box {
-            TopIcon(Icons.Filled.MoreVert, "منو") { more = true }
+            TopIcon(Icons.Filled.MoreVert, tl("منو", "Menu")) { more = true }
             DropdownMenu(more, { more = false }, containerColor = Xo.Card2) {
                 val close = { more = false }
                 if (vm.tab != 2) MoreMenuItems(vm, vpn = vm.tab == 1, close)
                 moreExtra(close)
-                DropdownMenuItem({ Text("خاموش کردن همه و خروج") }, { close(); onExit() })
+                DropdownMenuItem({ Text(tl("خاموش کردن همه و خروج", "Turn off all and exit")) }, { close(); onExit() })
             }
         }
     }

@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
@@ -28,7 +29,7 @@ fun main(args: Array<String>) {
         it.copy(
             ribbons = listOf(
                 Ribbon("r1", "01", "https://panel.example.com/sub/AbCdEf123456", listOf(
-                    Cfg("c1", "آلمان ۱", "VLESS", "203.0.113.5", 443, "k", v1),
+                    Cfg("c1", tl("آلمان ۱", "Germany 1"), "VLESS", "203.0.113.5", 443, "k", v1),
                     Cfg("c2", "Iran-entry", "VLESS", "198.51.100.7", 443, "k", v1.replace("203.0.113.5", "198.51.100.7")),
                     Cfg("c3", "tuic test", "TUIC", "198.51.100.9", 443, "k", "tuic://u:p@198.51.100.9:443#t"),
                 ), entries = listOf("198.51.100.7"), hours = 24),
@@ -44,9 +45,10 @@ fun main(args: Array<String>) {
     }
     val vm = Vm(store, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     vm.pings["c1"] = 84; vm.pings["c2"] = 640; vm.pings["c3"] = -1; vm.pings["w1"] = 120
-    for ((i, name) in listOf(0 to "dns", 1 to "vpn", 2 to "wireguard", 3 to "settings")) {
-        vm.tab = if (i == 3) 1 else i
-        vm.settingsOpen = i == 3
+    for ((i, name) in listOf(0 to "dns", 1 to "vpn", 2 to "wireguard", 3 to "settings", 4 to "en-vpn", 5 to "en-settings")) {
+        app.xo.data.Lang.en = i >= 4
+        vm.tab = if (i >= 3) 1 else i
+        vm.settingsOpen = i == 3 || i == 5
         val scene = ImageComposeScene(470 * 2, 880 * 2, Density(2f)) {
             CompositionLocalProvider(LocalAppVisible provides mutableStateOf(false)) {
                 XoTheme { Root(vm, null, onExit = {}) }

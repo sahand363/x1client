@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -52,9 +53,9 @@ class DnsGuard(private val file: File, private val sys: DnsSystem) {
     class Applied(val changed: List<AdapterDns>, val failed: List<AdapterDns>, val nrpt: Boolean, val boot: Boolean = true) {
         /** Plain-Persian warnings for the DNS tab and the report; empty when all went well. */
         fun warnings(): List<String> = listOfNotNull(
-            if (failed.isNotEmpty()) "DNS این کارت‌ها عوض نشد: " + failed.joinToString("، ") { it.alias } else null,
-            if (!nrpt) "قانون DNS ویندوز (NRPT) اضافه نشد؛ بعضی برنامه‌ها شاید از DNS دیگری بپرسند" else null,
-            if (!boot) "کار بازگرداندن DNS هنگام روشن شدن ویندوز ساخته نشد؛ اگر ویندوز ناگهان خاموش شود، DNS را با باز کردن دوباره‌ی X1 برگردانید" else null,
+            if (failed.isNotEmpty()) tl("DNS این کارت‌ها عوض نشد: ", "DNS of these adapters wasn't changed: ") + failed.joinToString(tl("، ", ", ")) { it.alias } else null,
+            if (!nrpt) tl("قانون DNS ویندوز (NRPT) اضافه نشد؛ بعضی برنامه‌ها شاید از DNS دیگری بپرسند", "Windows DNS rule (NRPT) wasn't added; some apps may ask another DNS") else null,
+            if (!boot) tl("کار بازگرداندن DNS هنگام روشن شدن ویندوز ساخته نشد؛ اگر ویندوز ناگهان خاموش شود، DNS را با باز کردن دوباره‌ی X1 برگردانید", "The task to restore DNS at Windows startup wasn't created; if Windows shuts down suddenly, restore DNS by opening X1 again") else null,
         )
     }
 
@@ -90,7 +91,7 @@ class DnsGuard(private val file: File, private val sys: DnsSystem) {
         }
         val now = sys.adapters()
         val targets = targets(now)
-        if (targets.isEmpty()) throw IllegalStateException("هیچ کارت شبکه‌ی فعالی پیدا نشد")
+        if (targets.isEmpty()) throw IllegalStateException(tl("هیچ کارت شبکه‌ی فعالی پیدا نشد", "No active network adapter found"))
         val backup = if (base == null) DnsBackup(server, targets, nrpt = true, time = System.currentTimeMillis())
         else base.copy(server = server, adapters = base.adapters + targets.filter { t -> base.adapters.none { it.guid == t.guid } })
         write(backup)
@@ -105,7 +106,7 @@ class DnsGuard(private val file: File, private val sys: DnsSystem) {
         sys.flush()
         if (changed.isEmpty()) {
             restore()
-            throw IllegalStateException("DNS هیچ کارت شبکه‌ای عوض نشد (دسترسی Administrator؟)")
+            throw IllegalStateException(tl("DNS هیچ کارت شبکه‌ای عوض نشد (دسترسی Administrator؟)", "No network adapter's DNS was changed (Administrator access?)"))
         }
         return Applied(changed, failed, nrpt, boot)
     }

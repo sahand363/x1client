@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,10 +105,10 @@ fun SubsArea(vm: Vm, vpn: Boolean, selected: String, onSelect: (Cfg) -> Unit, mo
     if (ribbons.isEmpty()) {
         Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Gap(40)
-            Text("هنوز سابی نیست", color = Xo.Ink, fontWeight = FontWeight.Medium)
+            Text(tl("هنوز سابی نیست", "No subs yet"), color = Xo.Ink, fontWeight = FontWeight.Medium)
             Gap(6)
             Text(
-                "با + بالای صفحه یک ساب یا کانفیگ وارد کنید (از کلیپ‌بورد، QR یا دستی). ساب‌ها بین تب DNS و VPN مشترک‌اند.",
+                tl("با + بالای صفحه یک ساب یا کانفیگ وارد کنید (از کلیپ‌بورد، QR یا دستی). ساب‌ها بین تب DNS و VPN مشترک‌اند.", "Add a sub or config with + at the top of the screen (from clipboard, QR or manually). Subs are shared between the DNS and VPN tabs."),
                 color = Xo.Soft, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
@@ -136,12 +137,12 @@ fun SubsArea(vm: Vm, vpn: Boolean, selected: String, onSelect: (Cfg) -> Unit, mo
             val r = ribbons.getOrNull(i)
             DropdownMenu(tabMenu == i && r != null, { tabMenu = -1 }, containerColor = Xo.Card2) {
                 if (r == null) return@DropdownMenu
-                DropdownMenuItem({ Text("ویرایش (نام و لینک ساب)") }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.EDIT })
-                if (r.sub.isNotBlank()) DropdownMenuItem({ Text("به‌روزرسانی ساب") }, { tabMenu = -1; vm.launch { vm.refresh(r.id) } })
-                DropdownMenuItem({ Text("تست همه") }, { tabMenu = -1; vm.pingRibbon(r.id, vpn) })
-                DropdownMenuItem({ Text(if (r.sub.isNotBlank()) "اشتراک‌گذاری ساب" else "اشتراک‌گذاری کانفیگ‌ها") }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.SHARE })
-                DropdownMenuItem({ Text("افزودن کانفیگ دستی") }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.ADD_CFG })
-                DropdownMenuItem({ Text("حذف ساب", color = Xo.Bad) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.DELETE })
+                DropdownMenuItem({ Text(tl("ویرایش (نام و لینک ساب)", "Edit (name and sub link)")) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.EDIT })
+                if (r.sub.isNotBlank()) DropdownMenuItem({ Text(tl("به‌روزرسانی ساب", "Update sub")) }, { tabMenu = -1; vm.launch { vm.refresh(r.id) } })
+                DropdownMenuItem({ Text(tl("تست همه", "Test all")) }, { tabMenu = -1; vm.pingRibbon(r.id, vpn) })
+                DropdownMenuItem({ Text(if (r.sub.isNotBlank()) tl("اشتراک‌گذاری ساب", "Share sub") else tl("اشتراک‌گذاری کانفیگ‌ها", "Share configs")) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.SHARE })
+                DropdownMenuItem({ Text(tl("افزودن کانفیگ دستی", "Add config manually")) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.ADD_CFG })
+                DropdownMenuItem({ Text(tl("حذف ساب", "Delete sub"), color = Xo.Bad) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.DELETE })
             }
         }
         ribbons.getOrNull(pager.currentPage)?.let { RibbonInfo(vm, it, vpn) }
@@ -158,8 +159,8 @@ fun SubsArea(vm: Vm, vpn: Boolean, selected: String, onSelect: (Cfg) -> Unit, mo
         ShareDialog(vm, c.name, c.raw, onDelete = { cfgShare = null; cfgDel = r to c }) { cfgShare = null }
     }
     cfgDel?.let { (r, c) ->
-        XoDialog("حذف «${c.name}»؟", { cfgDel = null }, "حذف", { vm.store.deleteCfg(r.id, c.id); cfgDel = null }, danger = true) {
-            Text(if (r.sub.isNotBlank()) "با به‌روزرسانی بعدی ساب دوباره برمی‌گردد." else "این کانفیگ از ریبون پاک می‌شود.", color = Xo.Soft)
+        XoDialog(tl("حذف «${c.name}»؟", "Delete “${c.name}”?"), { cfgDel = null }, tl("حذف", "Delete"), { vm.store.deleteCfg(r.id, c.id); cfgDel = null }, danger = true) {
+            Text(if (r.sub.isNotBlank()) tl("با به‌روزرسانی بعدی ساب دوباره برمی‌گردد.", "It comes back with the next sub update.") else tl("این کانفیگ از ریبون پاک می‌شود.", "This config will be removed from the sub."), color = Xo.Soft)
         }
     }
 }
@@ -246,12 +247,12 @@ private fun RibbonInfo(vm: Vm, r: Ribbon, vpn: Boolean) {
     if (!r.usage.known && !http && !unblock && wgN == 0) return
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
         if (http || unblock || wgN > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (unblock) { Chip("تحریم‌شکن"); Spacer(Modifier.width(6.dp)) }
+            if (unblock) { Chip(tl("تحریم‌شکن", "Unblocker")); Spacer(Modifier.width(6.dp)) }
             // 0.4.9 (issue #1, finding 6): the sub's body (every config's credentials) travels in clear
-            if (http) { Chip("ساب بدون رمزنگاری", Xo.Bad); Spacer(Modifier.width(6.dp)) }
+            if (http) { Chip(tl("ساب بدون رمزنگاری", "Unencrypted sub"), Xo.Bad); Spacer(Modifier.width(6.dp)) }
             Spacer(Modifier.weight(1f))
             if (wgN > 0) Text(
-                "$wgN تونل وایرگارد ←", color = Xo.Violet, fontSize = 12.sp,
+                tl("$wgN تونل وایرگارد ←", "$wgN WireGuard tunnels →"), color = Xo.Violet, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { vm.tab = 2 }.padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
@@ -269,13 +270,13 @@ private fun ConfigList(vm: Vm, r: Ribbon, vpn: Boolean, selected: String, onSele
         if (list.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (r.sub.isBlank()) {
-                    Text("این ریبون کانفیگی ندارد", color = Xo.Soft, fontSize = 13.sp)
+                    Text(tl("این ریبون کانفیگی ندارد", "This sub has no configs"), color = Xo.Soft, fontSize = 13.sp)
                     Gap(10)
-                    SmallBtn("افزودن کانفیگ دستی") { vm.ribbonDlg = r.id to RibbonDlg.ADD_CFG }
+                    SmallBtn(tl("افزودن کانفیگ دستی", "Add config manually")) { vm.ribbonDlg = r.id to RibbonDlg.ADD_CFG }
                 } else {
-                    Text("ساب هنوز دریافت نشده", color = Xo.Soft, fontSize = 13.sp)
+                    Text(tl("ساب هنوز دریافت نشده", "Sub not fetched yet"), color = Xo.Soft, fontSize = 13.sp)
                     Gap(10)
-                    SmallBtn("به‌روزرسانی ساب") { vm.launch { vm.refresh(r.id) } }
+                    SmallBtn(tl("به‌روزرسانی ساب", "Update sub")) { vm.launch { vm.refresh(r.id) } }
                 }
             }
         }
@@ -297,7 +298,7 @@ private fun ConfigRow(vm: Vm, r: Ribbon, c: Cfg, sel: Boolean, vpn: Boolean, onS
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
             .background(if (sel) a.copy(alpha = 0.05f) else Color.Transparent)
             .combinedClickable(
-                onClick = { if (usable) onSelect(c) else vm.toast(why ?: "این کانفیگ در VPN کار نمی‌کند") },
+                onClick = { if (usable) onSelect(c) else vm.toast(why ?: tl("این کانفیگ در VPN کار نمی‌کند", "This config doesn't work in VPN")) },
                 onLongClick = { onShare(c) },
             )
             .onSecondaryClick { onShare(c) }
@@ -309,8 +310,8 @@ private fun ConfigRow(vm: Vm, r: Ribbon, c: Cfg, sel: Boolean, vpn: Boolean, onS
                     c.name, Modifier.weight(1f), color = if (usable) Xo.Ink else Xo.Dim, fontSize = 15.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                RowIcon(Icons.Filled.Share, "اشتراک") { onShare(c) }
-                RowIcon(Icons.Filled.Delete, "حذف") { onDelete(c) }
+                RowIcon(Icons.Filled.Share, tl("اشتراک", "Share")) { onShare(c) }
+                RowIcon(Icons.Filled.Delete, tl("حذف", "Delete")) { onDelete(c) }
             }
             Text(
                 if (c.port > 0) "${c.host}:${c.port}" else c.host, color = Xo.Soft, fontSize = 13.sp, maxLines = 1,
@@ -319,8 +320,8 @@ private fun ConfigRow(vm: Vm, r: Ribbon, c: Cfg, sel: Boolean, vpn: Boolean, onS
             Gap(6)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(c.kind, color = a.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (isEntry) { Chip("ورودی", a); Spacer(Modifier.width(6.dp)) }
-                if (!usable) { Chip("ناسازگار", Xo.Dim); Spacer(Modifier.width(6.dp)) }
+                if (isEntry) { Chip(tl("ورودی", "Entry"), a); Spacer(Modifier.width(6.dp)) }
+                if (!usable) { Chip(tl("ناسازگار", "Incompatible"), Xo.Dim); Spacer(Modifier.width(6.dp)) }
                 PingText(vm.pings[c.id]) { vm.pingOne(c, vpn) }
             }
         }
@@ -354,9 +355,9 @@ fun PingText(ms: Int?, onTap: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         when {
-            ms == null -> Text("تست", color = Xo.Dim, fontSize = 12.sp)
+            ms == null -> Text(tl("تست", "Test"), color = Xo.Dim, fontSize = 12.sp)
             ms == Vm.TESTING -> CircularProgressIndicator(color = Xo.Soft, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
-            ms < 0 -> Text("بی‌پاسخ", color = Xo.Bad, fontSize = 12.sp)
+            ms < 0 -> Text(tl("بی‌پاسخ", "No reply"), color = Xo.Bad, fontSize = 12.sp)
             else -> Text(
                 "$ms ms", fontSize = 12.sp, color = if (ms < 300) Xo.Good else if (ms < 800) Xo.Gold else Xo.Bad,
                 style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
@@ -400,7 +401,7 @@ fun BottomBar(title: String, detail: String, on: Boolean, busy: Boolean, bad: Bo
                     when {
                         busy -> CircularProgressIndicator(color = if (on) Xo.Bg else a.color, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         on -> Box(Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Xo.Bg))
-                        else -> Icon(Icons.Filled.PlayArrow, "وصل", tint = Xo.Ink, modifier = Modifier.size(28.dp))
+                        else -> Icon(Icons.Filled.PlayArrow, tl("وصل", "Connected"), tint = Xo.Ink, modifier = Modifier.size(28.dp))
                     }
                 }
             }
@@ -421,49 +422,49 @@ private fun RibbonDialogs(vm: Vm, vpn: Boolean) {
             // 0.5.0: the sub link can be changed too (a new link from the panel replaces the old one)
             var name by remember(id) { mutableStateOf(r.name) }
             var link by remember(id) { mutableStateOf(r.sub) }
-            XoDialog("ویرایش ساب", close, "ذخیره", {
+            XoDialog(tl("ویرایش ساب", "Edit sub"), close, tl("ذخیره", "Save"), {
                 val l = link.trim()
-                if (l.isNotEmpty() && !l.startsWith("http")) { vm.toast("لینک ساب باید با http شروع شود"); return@XoDialog }
+                if (l.isNotEmpty() && !l.startsWith("http")) { vm.toast(tl("لینک ساب باید با http شروع شود", "Sub link must start with http")); return@XoDialog }
                 if (vm.store.editRibbon(r.id, name, l)) vm.launch { vm.refresh(r.id) }
                 close()
             }) {
-                Field(name, { name = it }, "نام", "خالی بماند: یک شماره")
+                Field(name, { name = it }, tl("نام", "Name"), tl("خالی بماند: یک شماره", "Leave empty: a number"))
                 Gap(10)
-                Field(link, { link = it }, "لینک ساب", "https://…/sub/…", ltr = true)
+                Field(link, { link = it }, tl("لینک ساب", "Sub link"), "https://…/sub/…", ltr = true)
                 if (link.trim().startsWith("http://", ignoreCase = true)) {
                     Gap(6)
-                    Text("این ساب بدون رمزنگاری (http) است؛ اگر پنل HTTPS دارد، از لینک https استفاده کنید.", color = Xo.Bad, fontSize = 12.sp)
+                    Text(tl("این ساب بدون رمزنگاری (http) است؛ اگر پنل HTTPS دارد، از لینک https استفاده کنید.", "This sub is unencrypted (http); if the panel has HTTPS, use the https link."), color = Xo.Bad, fontSize = 12.sp)
                 }
                 Gap(4)
-                Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
+                Text(tl("چسباندن از کلیپ‌بورد", "Paste from clipboard"), color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
                     link = clipboard.getText()?.text?.trim() ?: ""
                 }.padding(6.dp))
                 Gap(4)
                 Text(
-                    if (r.sub.isBlank()) "با گذاشتن لینک، این ریبون دستی به ساب تبدیل می‌شود و کانفیگ‌های ساب جای کانفیگ‌های فعلی را می‌گیرند."
-                    else "با لینک تازه، ساب همان لحظه دریافت می‌شود و کانفیگ‌هایش جای قبلی‌ها را می‌گیرند. خالی کردن لینک، ریبون را دستی می‌کند و کانفیگ‌ها می‌مانند.",
+                    if (r.sub.isBlank()) tl("با گذاشتن لینک، این ریبون دستی به ساب تبدیل می‌شود و کانفیگ‌های ساب جای کانفیگ‌های فعلی را می‌گیرند.", "Adding a link turns this manual sub into a subscription, and the sub's configs replace the current configs.")
+                    else tl("با لینک تازه، ساب همان لحظه دریافت می‌شود و کانفیگ‌هایش جای قبلی‌ها را می‌گیرند. خالی کردن لینک، ریبون را دستی می‌کند و کانفیگ‌ها می‌مانند.", "With a new link, the sub is fetched right away and its configs replace the previous ones. Clearing the link makes the sub manual and the configs stay."),
                     color = Xo.Dim, fontSize = 12.sp
                 )
             }
         }
         RibbonDlg.SHARE -> {
             val text = if (r.sub.isNotBlank()) r.sub else r.configs.joinToString("\n") { it.raw }
-            if (text.isBlank()) { close(); vm.toast("این ریبون کانفیگی ندارد") } else ShareDialog(vm, r.name, text) { close() }
+            if (text.isBlank()) { close(); vm.toast(tl("این ریبون کانفیگی ندارد", "This sub has no configs")) } else ShareDialog(vm, r.name, text) { close() }
         }
-        RibbonDlg.DELETE -> XoDialog("حذف «${r.name}»؟", close, "حذف", { vm.store.deleteRibbon(r.id); close() }, danger = true) {
-            Text("کانفیگ‌های این ساب هم پاک می‌شوند.", color = Xo.Soft)
+        RibbonDlg.DELETE -> XoDialog(tl("حذف «${r.name}»؟", "Delete “${r.name}”?"), close, tl("حذف", "Delete"), { vm.store.deleteRibbon(r.id); close() }, danger = true) {
+            Text(tl("کانفیگ‌های این ساب هم پاک می‌شوند.", "This sub's configs will be deleted too."), color = Xo.Soft)
         }
         RibbonDlg.ADD_CFG -> {
             var text by remember(id) { mutableStateOf("") }
-            XoDialog("کانفیگ دستی", close, "افزودن", { if (vm.importText(text, r.id)) close() }) {
-                Field(text, { text = it }, "لینک‌ها، هر خط یکی", "vless://…", lines = 4, ltr = true)
+            XoDialog(tl("کانفیگ دستی", "Manual config"), close, tl("افزودن", "Add"), { if (vm.importText(text, r.id)) close() }) {
+                Field(text, { text = it }, tl("لینک‌ها، هر خط یکی", "Links, one per line"), "vless://…", lines = 4, ltr = true)
                 Gap(4)
-                Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
+                Text(tl("چسباندن از کلیپ‌بورد", "Paste from clipboard"), color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
                     text = clipboard.getText()?.text ?: ""
                 }.padding(6.dp))
                 Gap(4)
                 Text(
-                    if (vpn) "کانفیگ‌ها در هر دو تب DNS و VPN دیده می‌شوند." else "آدرس سرور کانفیگ، آدرس DNS می‌شود و با رمز خود کانفیگ فعال می‌شود.",
+                    if (vpn) tl("کانفیگ‌ها در هر دو تب DNS و VPN دیده می‌شوند.", "Configs are shown in both the DNS and VPN tabs.") else tl("آدرس سرور کانفیگ، آدرس DNS می‌شود و با رمز خود کانفیگ فعال می‌شود.", "The config's server address becomes the DNS address and is activated with the config's own password."),
                     color = Xo.Dim, fontSize = 12.sp
                 )
             }
@@ -477,11 +478,11 @@ private fun RibbonDialogs(vm: Vm, vpn: Boolean) {
  */
 @Composable
 fun ImportMenuItems(vm: Vm, close: () -> Unit) {
-    DropdownMenuItem({ Text("وارد کردن از کلیپ‌بورد") }, { close(); vm.importReq = "clip" })
-    DropdownMenuItem({ Text("وارد کردن از تصویر QR") }, { close(); vm.importReq = "qr" })
-    DropdownMenuItem({ Text("وارد کردن از فایل") }, { close(); vm.importReq = "file" })
-    DropdownMenuItem({ Text("افزودن ساب") }, { close(); vm.importReq = "sub" })
-    DropdownMenuItem({ Text("افزودن کانفیگ دستی") }, { close(); vm.importReq = "manual" })
+    DropdownMenuItem({ Text(tl("وارد کردن از کلیپ‌بورد", "Import from clipboard")) }, { close(); vm.importReq = "clip" })
+    DropdownMenuItem({ Text(tl("وارد کردن از تصویر QR", "Import from QR image")) }, { close(); vm.importReq = "qr" })
+    DropdownMenuItem({ Text(tl("وارد کردن از فایل", "Import from file")) }, { close(); vm.importReq = "file" })
+    DropdownMenuItem({ Text(tl("افزودن ساب", "Add sub")) }, { close(); vm.importReq = "sub" })
+    DropdownMenuItem({ Text(tl("افزودن کانفیگ دستی", "Add config manually")) }, { close(); vm.importReq = "manual" })
 }
 
 /** The ⋮ menu of the DNS and VPN tabs (v2rayNG's): acts on the sub in front. */
@@ -490,31 +491,31 @@ fun MoreMenuItems(vm: Vm, vpn: Boolean, close: () -> Unit, extra: @Composable ()
     val clipboard = LocalClipboardManager.current
     val r = vm.currentRibbon()
     if (r != null) {
-        DropdownMenuItem({ Text("تست همه") }, { close(); vm.pingRibbon(r.id, vpn) })
-        DropdownMenuItem({ Text((if (vm.sortByPing) "✓  " else "") + "مرتب‌سازی بر اساس پینگ") }, { close(); vm.changeSortByPing(!vm.sortByPing) })
-        if (r.sub.isNotBlank()) DropdownMenuItem({ Text("به‌روزرسانی این ساب") }, { close(); vm.launch { vm.refresh(r.id) } })
+        DropdownMenuItem({ Text(tl("تست همه", "Test all")) }, { close(); vm.pingRibbon(r.id, vpn) })
+        DropdownMenuItem({ Text((if (vm.sortByPing) "✓  " else "") + tl("مرتب‌سازی بر اساس پینگ", "Sort by ping")) }, { close(); vm.changeSortByPing(!vm.sortByPing) })
+        if (r.sub.isNotBlank()) DropdownMenuItem({ Text(tl("به‌روزرسانی این ساب", "Update this sub")) }, { close(); vm.launch { vm.refresh(r.id) } })
     }
-    if (vm.store.state.value.ribbons.any { it.sub.isNotBlank() }) DropdownMenuItem({ Text("به‌روزرسانی همه‌ی ساب‌ها") }, {
+    if (vm.store.state.value.ribbons.any { it.sub.isNotBlank() }) DropdownMenuItem({ Text(tl("به‌روزرسانی همه‌ی ساب‌ها", "Update all subs")) }, {
         close(); vm.store.state.value.ribbons.filter { it.sub.isNotBlank() }.forEach { s -> vm.launch { vm.refresh(s.id) } }
     })
     if (r != null) {
-        DropdownMenuItem({ Text("حذف کانفیگ‌های تکراری") }, {
-            close(); val n = vm.store.dedupe(r.id); vm.toast(if (n == 0) "تکراری نبود" else "$n کانفیگ تکراری پاک شد")
+        DropdownMenuItem({ Text(tl("حذف کانفیگ‌های تکراری", "Delete duplicate configs")) }, {
+            close(); val n = vm.store.dedupe(r.id); vm.toast(if (n == 0) tl("تکراری نبود", "No duplicates") else tl("$n کانفیگ تکراری پاک شد", "$n duplicate configs removed"))
         })
-        DropdownMenuItem({ Text("حذف کانفیگ‌های بی‌پاسخ (اول تست کنید)") }, {
+        DropdownMenuItem({ Text(tl("حذف کانفیگ‌های بی‌پاسخ (اول تست کنید)", "Delete no-reply configs (test first)")) }, {
             close()
             val tab = if (vpn) 1 else 0
             val dead = r.configs.filter { (vm.pings[it.id] ?: 0) < 0 && vm.pingTab[it.id] == tab }.map { it.id }.toSet()
-            if (dead.isEmpty()) vm.toast("کانفیگ بی‌پاسخی نیست؛ اول «تست همه» را بزنید")
-            else { vm.store.deleteCfgs(r.id, dead); vm.toast("${dead.size} کانفیگ بی‌پاسخ پاک شد") }
+            if (dead.isEmpty()) vm.toast(tl("کانفیگ بی‌پاسخی نیست؛ اول «تست همه» را بزنید", "No configs with no reply; tap “Test all” first"))
+            else { vm.store.deleteCfgs(r.id, dead); vm.toast(tl("${dead.size} کانفیگ بی‌پاسخ پاک شد", "${dead.size} no-reply configs removed")) }
         })
-        DropdownMenuItem({ Text("کپی همه‌ی کانفیگ‌ها") }, {
+        DropdownMenuItem({ Text(tl("کپی همه‌ی کانفیگ‌ها", "Copy all configs")) }, {
             close()
-            if (r.configs.isEmpty()) vm.toast("این ساب کانفیگی ندارد")
-            else { clipboard.setText(AnnotatedString(r.configs.joinToString("\n") { it.raw })); vm.toast("${r.configs.size} کانفیگ کپی شد") }
+            if (r.configs.isEmpty()) vm.toast(tl("این ساب کانفیگی ندارد", "This sub has no configs"))
+            else { clipboard.setText(AnnotatedString(r.configs.joinToString("\n") { it.raw })); vm.toast(tl("${r.configs.size} کانفیگ کپی شد", "${r.configs.size} configs copied")) }
         })
-        DropdownMenuItem({ Text("ویرایش ساب") }, { close(); vm.ribbonDlg = r.id to RibbonDlg.EDIT })
-        DropdownMenuItem({ Text("حذف ساب", color = Xo.Bad) }, { close(); vm.ribbonDlg = r.id to RibbonDlg.DELETE })
+        DropdownMenuItem({ Text(tl("ویرایش ساب", "Edit sub")) }, { close(); vm.ribbonDlg = r.id to RibbonDlg.EDIT })
+        DropdownMenuItem({ Text(tl("حذف ساب", "Delete sub"), color = Xo.Bad) }, { close(); vm.ribbonDlg = r.id to RibbonDlg.DELETE })
     }
     extra()
 }
@@ -525,7 +526,7 @@ private fun ImportHandler(vm: Vm) {
     val clipboard = LocalClipboardManager.current
     val pickQr = rememberPicker(image = true) { bytes, _ ->
         val text = decodeQrImage(bytes)
-        if (text == null) vm.toast("کد QR در این تصویر پیدا نشد") else vm.importText(text)
+        if (text == null) vm.toast(tl("کد QR در این تصویر پیدا نشد", "No QR code found in this image")) else vm.importText(text)
     }
     val pickFile = rememberPicker(image = false) { bytes, name ->
         val text = bytes.toString(Charsets.UTF_8)
@@ -546,14 +547,14 @@ private fun ImportHandler(vm: Vm) {
     if (addSub) AddRibbonDialog(vm) { addSub = false }
     if (manual) {
         var text by remember { mutableStateOf("") }
-        XoDialog("کانفیگ دستی", { manual = false }, "افزودن", { if (vm.importText(text)) manual = false }) {
-            Field(text, { text = it }, "لینک‌ها یا لینک ساب، هر خط یکی", "vless://…", lines = 4, ltr = true)
+        XoDialog(tl("کانفیگ دستی", "Manual config"), { manual = false }, tl("افزودن", "Add"), { if (vm.importText(text)) manual = false }) {
+            Field(text, { text = it }, tl("لینک‌ها یا لینک ساب، هر خط یکی", "Links or a sub link, one per line"), "vless://…", lines = 4, ltr = true)
             Gap(4)
-            Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
+            Text(tl("چسباندن از کلیپ‌بورد", "Paste from clipboard"), color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
                 text = clipboard.getText()?.text ?: ""
             }.padding(6.dp))
             Gap(4)
-            Text("لینک کانفیگ‌ها به ساب دستیِ جلوی صفحه (یا یک ساب دستی تازه) می‌رود؛ لینک http ساب، ساب تازه می‌سازد.", color = Xo.Dim, fontSize = 12.sp)
+            Text(tl("لینک کانفیگ‌ها به ساب دستیِ جلوی صفحه (یا یک ساب دستی تازه) می‌رود؛ لینک http ساب، ساب تازه می‌سازد.", "Config links go to the manual sub in front (or a new manual sub); an http sub link creates a new sub."), color = Xo.Dim, fontSize = 12.sp)
         }
     }
 }

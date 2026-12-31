@@ -1,5 +1,6 @@
 package app.xo
 
+import app.xo.data.tl
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,12 +20,12 @@ object Alerts {
 
     fun vpnDropped(ctx: Context, lockdown: Boolean) = try {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "هشدار قطع VPN", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, tl("هشدار قطع VPN", "VPN disconnect warning"), NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CH) else @Suppress("DEPRECATION") Notification.Builder(ctx)
-        val text = if (lockdown) "اینترنت تا وصل شدن دوباره بسته است (Block connections without VPN روشن است)."
-            else "ترافیک الان بدون VPN و با آی‌پی واقعی شما می‌رود. دوباره وصل شوید."
-        nm.notify(ID, b.setSmallIcon(R.drawable.ic_stat).setContentTitle("VPN قطع شد").setContentText(text)
+        val text = if (lockdown) tl("اینترنت تا وصل شدن دوباره بسته است (Block connections without VPN روشن است).", "Internet is blocked until reconnected (Block connections without VPN is on).")
+            else tl("ترافیک الان بدون VPN و با آی‌پی واقعی شما می‌رود. دوباره وصل شوید.", "Traffic is now going without VPN, with your real IP. Reconnect.")
+        nm.notify(ID, b.setSmallIcon(R.drawable.ic_stat).setContentTitle(tl("VPN قطع شد", "VPN disconnected")).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true).build())
     } catch (_: Throwable) {}

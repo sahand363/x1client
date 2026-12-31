@@ -17,6 +17,10 @@ class XoApp : Application() {
         // 0.4.9: which unblocker entries take signed activation (see DnsVpnService.activate)
         app.xo.dns.DnsVpnService.actPrefs = getSharedPreferences("xo_act", MODE_PRIVATE)
         val proc = processName()
+        // 0.6.0: English for a new install, Persian for one already in use; every process (notifications too)
+        val xp = getSharedPreferences("xo", MODE_PRIVATE)
+        app.xo.data.Lang.en = app.xo.data.Lang.start(xp.getString("lang", null), xp.all.isNotEmpty() || File(filesDir, "xo.json").exists())
+        if (proc == packageName && !xp.contains("lang")) xp.edit().putString("lang", if (app.xo.data.Lang.en) "en" else "fa").apply()
         // 0.4.5: the ":vpn" process runs the Go core; what Go prints before dying (panic,
         // fatal error) goes to stderr, which Android throws away. Keep it in a file.
         if (proc.endsWith(":vpn")) Crash.captureStderr(this)

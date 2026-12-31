@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import app.xo.data.WgTun
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -34,21 +35,21 @@ object WgWin {
     }
 
     private suspend fun upNow(t: WgTun): String? {
-        if (!available()) return "wireguard.exe کنار برنامه نیست"
-        if (Paths.isWindows && !Elevation.isAdmin) return "برای وایرگارد باید X1 با دسترسی Administrator اجرا شود"
-        WgConf.check(t.conf)?.let { return "فایل وایرگارد درست نیست: $it" }
+        if (!available()) return tl("wireguard.exe کنار برنامه نیست", "wireguard.exe isn't next to the app")
+        if (Paths.isWindows && !Elevation.isAdmin) return tl("برای وایرگارد باید X1 با دسترسی Administrator اجرا شود", "WireGuard needs X1 to run as Administrator")
+        WgConf.check(t.conf)?.let { return tl("فایل وایرگارد درست نیست: $it", "Invalid WireGuard file: $it") }
         uninstall()
         conf.parentFile.mkdirs()
         conf.writeText(t.conf.replace("\r\n", "\n").replace("\n", "\r\n"))
         val r = Shell.run(listOf(wireguard.absolutePath, "/installtunnelservice", conf.absolutePath), 60_000, Paths.bin)
-        if (!r.ok) { conf.delete(); return "وایرگارد روشن نشد: ${r.out.trim().ifEmpty { "کد ${r.code}" }}" }
+        if (!r.ok) { conf.delete(); return tl("وایرگارد روشن نشد: ${r.out.trim().ifEmpty { "کد ${r.code}" }}", "WireGuard didn't start: ${r.out.trim().ifEmpty { "code ${r.code}" }}") }
         // the service needs a moment; it is up once wg.exe can talk to it
         for (i in 0 until 30) {
             if (dump() != null) return null
             delay(500)
         }
         uninstall()
-        return "سرویس وایرگارد بالا نیامد"
+        return tl("سرویس وایرگارد بالا نیامد", "WireGuard service didn't start")
     }
 
     suspend fun down() = withContext(Dispatchers.IO) {
@@ -71,7 +72,7 @@ object WgWin {
             // one more try before calling it down (wg.exe can miss while the service restarts)
             delay(800)
             if (dump() == null && status.value.upId.isNotEmpty()) {
-                Prefs.app.remove("wg_up"); status.value = WgStatus(note = "وایرگارد قطع شد")
+                Prefs.app.remove("wg_up"); status.value = WgStatus(note = tl("وایرگارد قطع شد", "WireGuard disconnected"))
             }
             return@withContext
         }
@@ -132,37 +133,37 @@ object WgConf {
                 when (section) {
                     "interface" -> ifaces++
                     "peer" -> peers += mutableMapOf()
-                    else -> return "بخش ناشناخته: $l"
+                    else -> return tl("بخش ناشناخته: $l", "Unknown section: $l")
                 }
                 continue
             }
-            if (!l.contains('=')) return "خط نامفهوم: $l"
+            if (!l.contains('=')) return tl("خط نامفهوم: $l", "Unreadable line: $l")
             val k = l.substringBefore('=').trim().lowercase()
             val v = l.substringAfter('=').trim()
             when (section) {
                 "interface" -> iface[k] = v
                 "peer" -> peers.last()[k] = v
-                else -> return "خط بیرون از [Interface] و [Peer]: $l"
+                else -> return tl("خط بیرون از [Interface] و [Peer]: $l", "Line outside [Interface] and [Peer]: $l")
             }
         }
-        if (ifaces != 1) return "باید دقیقاً یک [Interface] داشته باشد"
-        val pk = iface["privatekey"] ?: return "PrivateKey ندارد"
-        if (!key(pk)) return "PrivateKey درست نیست"
-        val addr = iface["address"] ?: return "Address ندارد"
-        if (addr.split(',').map { it.trim() }.any { !it.matches(Regex("""[0-9a-fA-F:.]+(/\d{1,3})?""")) }) return "Address درست نیست: $addr"
-        iface["listenport"]?.let { if (it.toIntOrNull() !in 0..65535) return "ListenPort درست نیست" }
-        iface["mtu"]?.let { if (it.toIntOrNull() !in 576..65535) return "MTU درست نیست" }
-        if (peers.isEmpty()) return "[Peer] ندارد"
+        if (ifaces != 1) return tl("باید دقیقاً یک [Interface] داشته باشد", "Must have exactly one [Interface]")
+        val pk = iface["privatekey"] ?: return tl("PrivateKey ندارد", "No PrivateKey")
+        if (!key(pk)) return tl("PrivateKey درست نیست", "Invalid PrivateKey")
+        val addr = iface["address"] ?: return tl("Address ندارد", "No Address")
+        if (addr.split(',').map { it.trim() }.any { !it.matches(Regex("""[0-9a-fA-F:.]+(/\d{1,3})?""")) }) return tl("Address درست نیست: $addr", "Invalid Address: $addr")
+        iface["listenport"]?.let { if (it.toIntOrNull() !in 0..65535) return tl("ListenPort درست نیست", "Invalid ListenPort") }
+        iface["mtu"]?.let { if (it.toIntOrNull() !in 576..65535) return tl("MTU درست نیست", "Invalid MTU") }
+        if (peers.isEmpty()) return tl("[Peer] ندارد", "No [Peer]")
         for (p in peers) {
-            val pub = p["publickey"] ?: return "PublicKey ندارد"
-            if (!key(pub)) return "PublicKey درست نیست"
-            p["presharedkey"]?.let { if (!key(it)) return "PresharedKey درست نیست" }
-            if (p["allowedips"].isNullOrBlank()) return "AllowedIPs ندارد"
+            val pub = p["publickey"] ?: return tl("PublicKey ندارد", "No PublicKey")
+            if (!key(pub)) return tl("PublicKey درست نیست", "Invalid PublicKey")
+            p["presharedkey"]?.let { if (!key(it)) return tl("PresharedKey درست نیست", "Invalid PresharedKey") }
+            if (p["allowedips"].isNullOrBlank()) return tl("AllowedIPs ندارد", "No AllowedIPs")
             p["endpoint"]?.let { ep ->
                 val port = ep.substringAfterLast(':').toIntOrNull()
-                if (port == null || port !in 1..65535 || ep.substringBeforeLast(':').isBlank()) return "Endpoint درست نیست: $ep"
+                if (port == null || port !in 1..65535 || ep.substringBeforeLast(':').isBlank()) return tl("Endpoint درست نیست: $ep", "Invalid Endpoint: $ep")
             }
-            p["persistentkeepalive"]?.let { if (it != "off" && it.toIntOrNull() !in 0..65535) return "PersistentKeepalive درست نیست" }
+            p["persistentkeepalive"]?.let { if (it != "off" && it.toIntOrNull() !in 0..65535) return tl("PersistentKeepalive درست نیست", "Invalid PersistentKeepalive") }
         }
         return null
     }

@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import app.xo.xray.XrayConfig
 import java.io.File
 import java.io.Writer
@@ -54,12 +55,12 @@ object KillSwitch {
      * first call compiles the helper: a few seconds).
      */
     @Synchronized fun engage(exe: String, lan: Boolean): String? {
-        if (!Paths.isWindows) return "فقط روی ویندوز"
+        if (!Paths.isWindows) return tl("فقط روی ویندوز", "Windows only")
         val cmd = try { command(exe, lan) } catch (e: Exception) { return e.message }
         try { marker.writeText(System.currentTimeMillis().toString()) } catch (_: Exception) {}
         val err = send(cmd)
-        if (err == null) { active = true; lastCommand = cmd; lastError = ""; Timeline.add("کیل‌سوییچ: xray.exe، آداپتور X1، loopback${if (lan) "، شبکه‌ی داخلی" else ""}؛ بقیه بسته") }
-        else { lastError = err; Timeline.add("کیل‌سوییچ نشد: $err") }
+        if (err == null) { active = true; lastCommand = cmd; lastError = ""; Timeline.add(tl("کیل‌سوییچ: xray.exe، آداپتور X1، loopback${if (lan) "، شبکه‌ی داخلی" else ""}؛ بقیه بسته", "Kill switch: xray.exe, X1 adapter, loopback${if (lan) ", local network" else ""}; everything else blocked")) }
+        else { lastError = err; Timeline.add(tl("کیل‌سوییچ نشد: $err", "Kill switch failed: $err")) }
         return err
     }
 
@@ -70,11 +71,11 @@ object KillSwitch {
         var ok = true
         if (had) {
             val err = send("OFF")
-            if (err != null) { ok = false; lastError = err; Timeline.add("برداشتن کیل‌سوییچ نشد: $err (با راه‌اندازی دوباره‌ی ویندوز حتماً برداشته می‌شود)") }
+            if (err != null) { ok = false; lastError = err; Timeline.add(tl("برداشتن کیل‌سوییچ نشد: $err (با راه‌اندازی دوباره‌ی ویندوز حتماً برداشته می‌شود)", "Couldn't remove kill switch: $err (restarting Windows will definitely remove it)")) }
         }
         quit()
         if (ok) try { marker.delete() } catch (_: Exception) {}
-        if (active && ok) Timeline.add("کیل‌سوییچ برداشته شد")
+        if (active && ok) Timeline.add(tl("کیل‌سوییچ برداشته شد", "Kill switch removed"))
         active = !ok && active
         if (ok) lastCommand = ""
     }
@@ -88,7 +89,7 @@ object KillSwitch {
         if (!Paths.isWindows || !marker.exists()) return false
         val r = sendRaw("STATE")
         val n = r?.removePrefix("OK")?.trim()?.toIntOrNull() ?: 0
-        if (n > 0) { active = true; lastCommand = "(left by an earlier run: $n filters)"; Timeline.add("کیل‌سوییچ از اجرای قبلی مانده بود ($n فیلتر)؛ اینترنت بسته است"); return true }
+        if (n > 0) { active = true; lastCommand = "(left by an earlier run: $n filters)"; Timeline.add(tl("کیل‌سوییچ از اجرای قبلی مانده بود ($n فیلتر)؛ اینترنت بسته است", "Kill switch was left over from the previous run ($n filters); internet is blocked")); return true }
         // none (a Windows restart removed them): nothing to do
         quit()
         try { marker.delete() } catch (_: Exception) {}
@@ -114,11 +115,11 @@ object KillSwitch {
     }
 
     private fun send(cmd: String): String? {
-        if (proc?.isAlive != true && !startHelper()) return lastError.ifEmpty { "کیل‌سوییچ اجرا نشد" }
+        if (proc?.isAlive != true && !startHelper()) return lastError.ifEmpty { tl("کیل‌سوییچ اجرا نشد", "Kill switch didn't run") }
         return try {
             lines.clear()
             input!!.write(cmd + "\n"); input!!.flush()
-            val r = lines.poll(20, TimeUnit.SECONDS) ?: return "کیل‌سوییچ جواب نداد"
+            val r = lines.poll(20, TimeUnit.SECONDS) ?: return tl("کیل‌سوییچ جواب نداد", "Kill switch didn't respond")
             if (r.startsWith("OK")) null else r.removePrefix("ERR").trim()
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
@@ -141,7 +142,7 @@ object KillSwitch {
             }, "x1-guard").apply { isDaemon = true; start() }
             val first = lines.poll(45, TimeUnit.SECONDS)
             if (first != "READY") {
-                lastError = first?.removePrefix("ERR")?.trim() ?: "کیل‌سوییچ آماده نشد"
+                lastError = first?.removePrefix("ERR")?.trim() ?: tl("کیل‌سوییچ آماده نشد", "Kill switch couldn't be prepared")
                 p.destroyForcibly()
                 return false
             }

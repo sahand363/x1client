@@ -262,7 +262,7 @@ class Store(ctx: Context) {
     class SubResult(val links: List<String>, val entries: List<String>, val hours: Int, val conf: String?, val usage: Map<String, Long>? = null)
 
     /** 0.5.1: the server answered that this sub does not exist: no use trying another way. */
-    class SubNotFound : Exception("این ساب پیدا نشد (۴۰۴)")
+    class SubNotFound : Exception(tl("این ساب پیدا نشد (۴۰۴)", "This sub wasn't found (404)"))
 
     /**
      * 0.5.1: the other way to a sub server when the normal one fails (a
@@ -297,14 +297,14 @@ class Store(ctx: Context) {
         try {
             val code = c.responseCode
             if (code == 404) throw SubNotFound()
-            if (code !in 200..299) throw Exception("پاسخ سرور: $code")
+            if (code !in 200..299) throw Exception(tl("پاسخ سرور: $code", "Server reply: $code"))
             val usage = Usage.parse(c.getHeaderField("subscription-userinfo"))
             val body = c.inputStream.bufferedReader().readText()
             val entries = (c.getHeaderField("XO-Unblock") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val hours = c.getHeaderField("XO-Unblock-Hours")?.toIntOrNull() ?: 0
             val links = Links.splitBody(body)
             val conf = Links.confInBody(body)
-            if (links.isEmpty() && conf == null) throw Exception("ساب خالی است یا غیرفعال شده")
+            if (links.isEmpty() && conf == null) throw Exception(tl("ساب خالی است یا غیرفعال شده", "Sub is empty or disabled"))
             return SubResult(links, entries, hours, conf, usage)
         } finally {
             c.disconnect()
@@ -339,7 +339,7 @@ class Store(ctx: Context) {
     }
 
     companion object {
-        const val OTHER_FAIL = "ساب از هیچ راهی دریافت نشد (راه اول: %s · راه دوم: %s)"
+        val OTHER_FAIL: String get() = tl("ساب از هیچ راهی دریافت نشد (راه اول: %s · راه دوم: %s)", "Couldn't fetch sub by any route (route 1: %s · route 2: %s)")
         /**
          * Reads xo.json without keeping or writing it (0.4.5: the ":vpn" process
          * reads the routing settings and learned sites this way; only the UI writes).

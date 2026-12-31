@@ -1,5 +1,6 @@
 package app.xo.xray
 
+import app.xo.data.tl
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -75,8 +76,8 @@ class XrayVpnService : VpnService() {
         }
 
         /** 0.4.9 (issue #1, finding 8). */
-        private const val NO_V6 = "مسیر IPv6 روی این گوشی ساخته نشد؛ ترافیک IPv6 ممکن است بیرون از VPN برود. «Block connections without VPN» یا خاموش کردن IPv6 جلویش را می‌گیرد."
-        private const val NO_GEO = "فایل‌های geo پیدا نشد؛ فقط شبکه‌ی داخلی (و فهرست «همیشه مستقیم») مستقیم می‌رود"
+        private val NO_V6: String get() = tl("مسیر IPv6 روی این گوشی ساخته نشد؛ ترافیک IPv6 ممکن است بیرون از VPN برود. «Block connections without VPN» یا خاموش کردن IPv6 جلویش را می‌گیرد.", "IPv6 route wasn't created on this phone; IPv6 traffic may go outside the VPN. “Block connections without VPN” or turning off IPv6 prevents it.")
+        private val NO_GEO: String get() = tl("فایل‌های geo پیدا نشد؛ فقط شبکه‌ی داخلی (و فهرست «همیشه مستقیم») مستقیم می‌رود", "Geo files not found; only the local network (and the “Always direct” list) goes direct")
         const val DELAY_URL = "https://www.gstatic.com/generate_204"
 
         /**
@@ -276,7 +277,7 @@ class XrayVpnService : VpnService() {
                         for (p in split.apps) if (p != packageName) try { b.addDisallowedApplication(p) } catch (_: Exception) {}
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setMetered(false)
-                val fd = b.establish() ?: throw Exception("اجازه‌ی VPN داده نشد")
+                val fd = b.establish() ?: throw Exception(tl("اجازه‌ی VPN داده نشد", "VPN permission not granted"))
                 // the new TUN now holds the routes: stop the old core and close its TUN
                 if (prevTun != null) {
                     try { controller?.let { if (it.isRunning) it.stopLoop() } } catch (_: Throwable) {}
@@ -294,7 +295,7 @@ class XrayVpnService : VpnService() {
                     if (iranDirect) note = NO_GEO
                 }
                 if (!geo && iranDirect) note = NO_GEO
-                if (!c.isRunning) throw Exception("موتور Xray روشن نشد")
+                if (!c.isRunning) throw Exception(tl("موتور Xray روشن نشد", "Xray engine didn't start"))
                 val shown = if (v6) note else listOf(note, NO_V6).filter { it.isNotEmpty() }.joinToString("\n")
                 val lock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && try { isLockdownEnabled } catch (_: Throwable) { false }
                 set(status.value.copy(on = true, starting = false, socksPort = port, note = shown, lockdown = lock))
@@ -314,7 +315,7 @@ class XrayVpnService : VpnService() {
                     try { prevTun.close() } catch (_: Exception) {}
                 }
                 stopCore()
-                set(XrayStatus(iranDirect = iranDirect, note = "وصل نشد: $msg"))
+                set(XrayStatus(iranDirect = iranDirect, note = tl("وصل نشد: $msg", "Couldn't connect: $msg")))
                 stopForegroundCompat(); stopSelf()
             }
         }
@@ -375,9 +376,9 @@ class XrayVpnService : VpnService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 2, Intent(this, XrayVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "xo") else @Suppress("DEPRECATION") Notification.Builder(this)
-        val n = b.setSmallIcon(R.drawable.ic_stat).setContentTitle("VPN روشن است").setContentText(name)
+        val n = b.setSmallIcon(R.drawable.ic_stat).setContentTitle(tl("VPN روشن است", "VPN is on")).setContentText(name)
             .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "خاموش", stop).build()).build()
+            .addAction(Notification.Action.Builder(null, tl("خاموش", "Off"), stop).build()).build()
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
             else startForeground(NOTIF_ID, n)

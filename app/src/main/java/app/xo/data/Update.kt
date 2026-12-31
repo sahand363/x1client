@@ -76,7 +76,7 @@ object Update {
     fun latest(tag: Regex, ext: String, proxy: java.net.Proxy? = null): Rel? {
         val c = open(API, proxy)
         try {
-            if (c.responseCode != 200) throw Exception("GitHub پاسخ ${c.responseCode} داد")
+            if (c.responseCode != 200) throw Exception(tl("GitHub پاسخ ${c.responseCode} داد", "GitHub responded ${c.responseCode}"))
             return pick(c.inputStream.bufferedReader().readText(), tag, ext)
         } finally { c.disconnect() }
     }
@@ -90,11 +90,11 @@ object Update {
             c.instanceFollowRedirects = false
             val code = c.responseCode
             if (code !in 300..399) return@repeat
-            url = c.getHeaderField("Location") ?: throw Exception("دانلود نشد")
+            url = c.getHeaderField("Location") ?: throw Exception(tl("دانلود نشد", "Download failed"))
             c.disconnect(); c = open(url, proxy)
         }
         try {
-            if (c.responseCode != 200) throw Exception("دانلود نشد (${c.responseCode})")
+            if (c.responseCode != 200) throw Exception(tl("دانلود نشد (${c.responseCode})", "Download failed (${c.responseCode})"))
             val total = c.contentLengthLong.takeIf { it > 0 } ?: rel.size
             val tmp = File(to.path + ".part")
             tmp.parentFile?.mkdirs()
@@ -108,7 +108,7 @@ object Update {
                     }
                 }
             }
-            if (total > 0 && tmp.length() != total) { tmp.delete(); throw Exception("دانلود ناقص ماند") }
+            if (total > 0 && tmp.length() != total) { tmp.delete(); throw Exception(tl("دانلود ناقص ماند", "Download incomplete")) }
             to.delete(); if (!tmp.renameTo(to)) { tmp.copyTo(to, true); tmp.delete() }
         } finally { c.disconnect() }
     }

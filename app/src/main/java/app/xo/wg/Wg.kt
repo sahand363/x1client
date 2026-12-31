@@ -1,5 +1,6 @@
 package app.xo.wg
 
+import app.xo.data.tl
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -50,9 +51,9 @@ class Wg(ctx: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             // the :wg process died, and the tunnel with it
             remote = null; bound = null
-            waiting.values.forEach { it.complete(Bundle().apply { putString("note", "سرویس وایرگارد بسته شد") }) }
+            waiting.values.forEach { it.complete(Bundle().apply { putString("note", tl("سرویس وایرگارد بسته شد", "WireGuard service stopped")) }) }
             waiting.clear()
-            if (status.value.upId.isNotEmpty() || status.value.busy) status.value = WgStatus(note = "وایرگارد قطع شد")
+            if (status.value.upId.isNotEmpty() || status.value.busy) status.value = WgStatus(note = tl("وایرگارد قطع شد", "WireGuard disconnected"))
         }
     }
 
@@ -61,7 +62,7 @@ class Wg(ctx: Context) {
         fun check(conf: String): String? = try {
             Config.parse(BufferedReader(StringReader(conf))); null
         } catch (e: Exception) {
-            e.message ?: "فایل وایرگارد درست نیست"
+            e.message ?: tl("فایل وایرگارد درست نیست", "Invalid WireGuard file")
         }
     }
 
@@ -73,7 +74,7 @@ class Wg(ctx: Context) {
                 val ok = try {
                     app.bindService(Intent(app, WgService::class.java), conn, Context.BIND_AUTO_CREATE)
                 } catch (_: Exception) { false }
-                if (!ok) { bound = null; def.completeExceptionally(IllegalStateException("سرویس وایرگارد باز نشد")) }
+                if (!ok) { bound = null; def.completeExceptionally(IllegalStateException(tl("سرویس وایرگارد باز نشد", "Couldn't open WireGuard service"))) }
             }
         }
         return try { withTimeoutOrNull(10_000) { d.await() } } catch (_: Exception) { null }
@@ -102,9 +103,9 @@ class Wg(ctx: Context) {
         val conf = Split.wgConf(t.conf, split(), app.packageName)
         val r = call(WgService.UP, Bundle().apply { putString("id", t.id); putString("conf", conf) })
         status.value = when {
-            r == null -> WgStatus(note = "وایرگارد جواب نداد")
+            r == null -> WgStatus(note = tl("وایرگارد جواب نداد", "WireGuard didn't respond"))
             (r.getString("upId") ?: "") == t.id -> { remember(true); WgStatus(upId = t.id) }
-            else -> WgStatus(note = r.getString("note") ?: "وایرگارد روشن نشد")
+            else -> WgStatus(note = r.getString("note") ?: tl("وایرگارد روشن نشد", "WireGuard didn't start"))
         }
     }
 

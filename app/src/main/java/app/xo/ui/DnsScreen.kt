@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -107,18 +108,18 @@ fun DnsScreen(vm: Vm) {
     Column(Modifier.fillMaxSize()) {
         // 0.6.0: the DNS tools as one row of small buttons
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolChip("تست اتصال", busy = testing) {
+            ToolChip(tl("تست اتصال", "Connection test"), busy = testing) {
                 // 0.4.5: nothing selected: the fastest measured config, else the first one
                 val s = vm.store.cfg(vm.store.state.value.selected)
-                    ?: vm.autoPick(vpn = false)?.let { c -> vm.select(c); vm.toast("انتخاب خودکار: «${c.name}»"); vm.store.cfg(c.id) }
-                if (s == null) { vm.toast("هنوز ساب یا کانفیگی اضافه نکرده‌اید"); return@ToolChip }
+                    ?: vm.autoPick(vpn = false)?.let { c -> vm.select(c); vm.toast(tl("انتخاب خودکار: «${c.name}»", "Auto select: “${c.name}”")); vm.store.cfg(c.id) }
+                if (s == null) { vm.toast(tl("هنوز ساب یا کانفیگی اضافه نکرده‌اید", "You haven't added a sub or config yet")); return@ToolChip }
                 testing = true
                 scope.launch {
                     // test from the phone's own network, not through a WireGuard tunnel
-                    if (vm.wg.status.value.upId.isNotEmpty()) { vm.wg.down(); vm.toast("وایرگارد برای تست خاموش شد") }
+                    if (vm.wg.status.value.upId.isNotEmpty()) { vm.wg.down(); vm.toast(tl("وایرگارد برای تست خاموش شد", "WireGuard turned off for the test")) }
                     val ip = vm.entryIp(s.second)
                     testIp = ip ?: ""
-                    tests = if (ip == null) listOf(TestItem("پیدا کردن آدرس", false, "آدرس ${s.second.host} پیدا نشد")) else Tests.run(ctx, ip, s.second.key)
+                    tests = if (ip == null) listOf(TestItem(tl("پیدا کردن آدرس", "Find address"), false, tl("آدرس ${s.second.host} پیدا نشد", "Address ${s.second.host} not found"))) else Tests.run(ctx, ip, s.second.key)
                     testing = false
                 }
             }
@@ -126,34 +127,34 @@ fun DnsScreen(vm: Vm) {
                 tcp = !tcp; Saved.prefs(ctx).edit().putBoolean("tcp", tcp).apply()
                 if (dns.on) vm.startDns(tcp, auto)
             }
-            ToolChip("انتخاب خودکار", on = auto) {
+            ToolChip(tl("انتخاب خودکار", "Auto select"), on = auto) {
                 auto = !auto; Saved.prefs(ctx).edit().putBoolean("auto", auto).apply()
             }
             Spacer(Modifier.weight(1f))
-            RowIcon(Icons.Filled.Info, "راهنما") { info = true }
+            RowIcon(Icons.Filled.Info, tl("راهنما", "Help")) { info = true }
         }
         if (PrivateDns.blocks(ctx) && !PrivateDns.canWrite(ctx)) {
             Gap(4)
-            Banner("Private DNS گوشی روشن است و DNS را دور می‌زند؛ برای راه‌حل بزنید") { pdns = true }
+            Banner(tl("Private DNS گوشی روشن است و DNS را دور می‌زند؛ برای راه‌حل بزنید", "Phone's Private DNS is on and bypasses DNS; tap for a fix")) { pdns = true }
         }
         SubsArea(vm, vpn = false, selected = st.selected, onSelect = { vm.pickDns(it, tcp) }, modifier = Modifier.weight(1f))
     }
 
-    if (info) XoDialog("TCP و انتخاب خودکار", { info = false }, "فهمیدم", { info = false }, dismiss = "") {
-        Text("حالت TCP", color = Xo.Ink, fontWeight = FontWeight.Medium)
+    if (info) XoDialog(tl("TCP و انتخاب خودکار", "TCP and auto select"), { info = false }, tl("فهمیدم", "Got it"), { info = false }, dismiss = "") {
+        Text(tl("حالت TCP", "TCP mode"), color = Xo.Ink, fontWeight = FontWeight.Medium)
         Gap(4)
         Text(
-            "پرسش‌های DNS معمولاً از راه UDP و پورت ۵۳ می‌روند. بعضی اپراتورها این پورت را می‌بندند یا جواب را با جواب خودشان عوض می‌کنند. " +
-                "حالت TCP همان پرسش‌ها را از راه TCP به ورودی می‌فرستد که دستکاری‌اش سخت‌تر است. " +
-                "خاموش هم باشد، X1 اگر چند بار پشت سر هم از UDP جوابی نگیرد خودش به TCP می‌رود. روشنش کنید وقتی سایت‌ها گاهی باز می‌شوند و گاهی نه، یا تست «DNS ورودی» خطا می‌دهد. TCP کمی کندتر است.",
+            tl("پرسش‌های DNS معمولاً از راه UDP و پورت ۵۳ می‌روند. بعضی اپراتورها این پورت را می‌بندند یا جواب را با جواب خودشان عوض می‌کنند. ", "DNS queries usually go over UDP port 53. Some carriers block this port or replace the reply with their own. ") +
+                tl("حالت TCP همان پرسش‌ها را از راه TCP به ورودی می‌فرستد که دستکاری‌اش سخت‌تر است. ", "TCP mode sends the same queries to the entry over TCP, which is harder to tamper with. ") +
+                tl("خاموش هم باشد، X1 اگر چند بار پشت سر هم از UDP جوابی نگیرد خودش به TCP می‌رود. روشنش کنید وقتی سایت‌ها گاهی باز می‌شوند و گاهی نه، یا تست «DNS ورودی» خطا می‌دهد. TCP کمی کندتر است.", "Even when off, X1 switches to TCP by itself if it gets no UDP reply several times in a row. Turn it on when sites sometimes open and sometimes don't, or the “Entry DNS” test gives an error. TCP is a bit slower."),
             color = Xo.Soft, fontSize = 13.sp
         )
         Gap(12)
-        Text("انتخاب خودکار", color = Xo.Ink, fontWeight = FontWeight.Medium)
+        Text(tl("انتخاب خودکار", "Auto select"), color = Xo.Ink, fontWeight = FontWeight.Medium)
         Gap(4)
         Text(
-            "روشن باشد، با زدن دکمه‌ی اتصال X1 همه‌ی ورودی‌های همه‌ی ساب‌ها را پینگ DNS می‌گیرد و از سریع‌ترین شروع می‌کند؛ اولین ورودی‌ای که فعال شود و درست جواب بدهد وصل می‌شود. " +
-                "دیگر لازم نیست کانفیگی انتخاب کنید.",
+            tl("روشن باشد، با زدن دکمه‌ی اتصال X1 همه‌ی ورودی‌های همه‌ی ساب‌ها را پینگ DNS می‌گیرد و از سریع‌ترین شروع می‌کند؛ اولین ورودی‌ای که فعال شود و درست جواب بدهد وصل می‌شود. ", "When on, tapping connect makes X1 DNS-ping every entry of every sub and start from the fastest; the first entry that activates and answers correctly gets connected. ") +
+                tl("دیگر لازم نیست کانفیگی انتخاب کنید.", "You no longer need to pick a config."),
             color = Xo.Soft, fontSize = 13.sp
         )
     }
@@ -172,19 +173,19 @@ fun DnsBottom(vm: Vm) {
     BottomBar(
         title = when {
             dns.on -> dns.cfgName
-            dns.starting || vm.dnsBusy -> "در حال وصل شدن…"
-            else -> "متصل نیست"
+            dns.starting || vm.dnsBusy -> tl("در حال وصل شدن…", "Connecting…")
+            else -> tl("متصل نیست", "Not connected")
         },
         detail = when {
             dns.on -> listOfNotNull(
                 pingPart(vm.liveMs), vm.place?.let { "${it.flag} ${it.country}" },
-                if (dns.until > 0) "فعال تا ${hm(dns.until)}" else null,
-                "${dns.queries} پرسش" + (if (dns.failed > 0) " (${dns.failed} بی‌جواب)" else ""), if (dns.tcp) "TCP" else null,
+                if (dns.until > 0) tl("فعال تا ${hm(dns.until)}", "Active until ${hm(dns.until)}") else null,
+                tl("${dns.queries} پرسش", "${dns.queries} queries") + (if (dns.failed > 0) tl(" (${dns.failed} بی‌جواب)", " (${dns.failed} no reply)") else ""), if (dns.tcp) "TCP" else null,
             ).joinToString("  ·  ")
             dns.note.isNotEmpty() -> dns.note
-            auto -> "خودکار: سریع‌ترین ورودی‌ای که جواب بدهد"
+            auto -> tl("خودکار: سریع‌ترین ورودی‌ای که جواب بدهد", "Auto: fastest entry that replies")
             sel != null -> sel.second.name + (vm.pings[sel.second.id]?.let { "  ·  " + pingPart(it) } ?: "")
-            else -> "یک کانفیگ انتخاب کنید"
+            else -> tl("یک کانفیگ انتخاب کنید", "Choose a config")
         },
         on = dns.on, busy = dns.starting || vm.dnsBusy, bad = !dns.on && dns.note.isNotEmpty(),
         onTap = { if (dns.on) vm.liveTick++ else sel?.let { vm.pingOne(it.second, vpn = false) } },
@@ -229,12 +230,12 @@ fun Empty(title: String, body: String) {
 
 @Composable
 private fun PrivateDnsDialog(ctx: Context, close: () -> Unit) {
-    XoDialog("Private DNS گوشی روشن است", close, "باز کردن تنظیمات شبکه", {
+    XoDialog(tl("Private DNS گوشی روشن است", "Phone's Private DNS is on"), close, tl("باز کردن تنظیمات شبکه", "Open network settings"), {
         try { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } catch (_: Exception) {}
         close()
-    }, dismiss = "بستن") {
+    }, dismiss = tl("بستن", "Close")) {
         Text(
-            "روی «${PrivateDns.host(ctx)}» تنظیم شده و DNS را دور می‌زند. یا از تنظیمات خاموشش کنید، یا یک بار این دستور adb را بزنید (با زدن کپی می‌شود) تا X1 خودش موقع روشن کردن خاموشش کند و بعد برگرداند:",
+            tl("روی «${PrivateDns.host(ctx)}» تنظیم شده و DNS را دور می‌زند. یا از تنظیمات خاموشش کنید، یا یک بار این دستور adb را بزنید (با زدن کپی می‌شود) تا X1 خودش موقع روشن کردن خاموشش کند و بعد برگرداند:", "Set to “${PrivateDns.host(ctx)}” and bypasses DNS. Either turn it off in settings, or run this adb command once (tap to copy) so X1 turns it off itself when connecting and restores it afterwards:"),
             color = Xo.Soft, fontSize = 13.sp
         )
         Gap(8)
@@ -254,26 +255,26 @@ fun AddRibbonDialog(vm: Vm, close: () -> Unit) {
     val hint = remember { Names.pick(vm.store.names()) }
     var name by remember { mutableStateOf("") }
     var sub by remember { mutableStateOf("") }
-    XoDialog("ساب تازه", close, "ساختن", {
+    XoDialog(tl("ساب تازه", "New sub"), close, tl("ساختن", "Create"), {
         val s = sub.trim()
-        if (s.isNotEmpty() && !s.startsWith("http")) { vm.toast("لینک ساب باید با http شروع شود"); return@XoDialog }
+        if (s.isNotEmpty() && !s.startsWith("http")) { vm.toast(tl("لینک ساب باید با http شروع شود", "Sub link must start with http")); return@XoDialog }
         val r = vm.store.addRibbon(name.ifBlank { hint }, s)
         vm.setSub(r.id)
         close()
         if (s.isNotEmpty()) vm.launch { vm.refresh(r.id) }
     }) {
-        Field(name, { name = it }, "نام (اختیاری)", hint)
+        Field(name, { name = it }, tl("نام (اختیاری)", "Name (optional)"), hint)
         Gap(10)
-        Field(sub, { sub = it }, "لینک ساب (اختیاری)", "https://…/sub/…", ltr = true)
+        Field(sub, { sub = it }, tl("لینک ساب (اختیاری)", "Sub link (optional)"), "https://…/sub/…", ltr = true)
         if (sub.trim().startsWith("http://", ignoreCase = true)) {
             Gap(6)
             // 0.4.9 (issue #1, finding 6)
-            Text("این ساب بدون رمزنگاری (http) است: هر کسی سر راه (اپراتور، وای‌فای، مودم) می‌تواند همه‌ی کانفیگ‌ها و رمزهایش را ببیند. اگر پنل HTTPS دارد، از لینک https استفاده کنید.", color = Xo.Bad, fontSize = 12.sp)
+            Text(tl("این ساب بدون رمزنگاری (http) است: هر کسی سر راه (اپراتور، وای‌فای، مودم) می‌تواند همه‌ی کانفیگ‌ها و رمزهایش را ببیند. اگر پنل HTTPS دارد، از لینک https استفاده کنید.", "This sub is unencrypted (http): anyone along the way (carrier, Wi-Fi, modem) can see all its configs and passwords. If the panel has HTTPS, use the https link."), color = Xo.Bad, fontSize = 12.sp)
         }
         Gap(6)
-        Text("بدون لینک، یک ریبون خالی برای کانفیگ‌های دستی ساخته می‌شود.", color = Xo.Dim, fontSize = 12.sp)
+        Text(tl("بدون لینک، یک ریبون خالی برای کانفیگ‌های دستی ساخته می‌شود.", "Without a link, an empty sub is created for manual configs."), color = Xo.Dim, fontSize = 12.sp)
         Gap(4)
-        Text("چسباندن از کلیپ‌بورد", color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
+        Text(tl("چسباندن از کلیپ‌بورد", "Paste from clipboard"), color = LocalAccent.current.color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
             sub = clip(ctx).trim()
         }.padding(6.dp))
     }
@@ -284,11 +285,11 @@ fun clip(ctx: Context): String =
 
 @Composable
 private fun TestsDialog(items: List<TestItem>, ip: String, ctx: Context, close: () -> Unit) {
-    XoDialog("نتیجه‌ی تست", close, "تست مرورگر", {
+    XoDialog(tl("نتیجه‌ی تست", "Test result"), close, tl("تست مرورگر", "Browser test"), {
         // the page itself loads by IP (always opens), then checks from inside the browser whether check.xray-one resolves to the entry
         val url = if (ip.isNotEmpty()) "http://$ip/xo-check" else "http://check.xray-one/"
         try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
-    }, dismiss = "بستن") {
+    }, dismiss = tl("بستن", "Close")) {
         items.forEach { t ->
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
                 Box(
@@ -304,7 +305,7 @@ private fun TestsDialog(items: List<TestItem>, ip: String, ctx: Context, close: 
         }
         Gap(8)
         Text(
-            "«تست مرورگر» صفحه‌ای از ورودی باز می‌کند که خودش می‌گوید مرورگرتان از DNS ورودی استفاده می‌کند یا نه، و اگر نه، چه چیزی را خاموش کنید (Secure DNS در کروم، DNS over HTTPS در فایرفاکس). این صفحه به پنل نسخه‌ی 0.21.1 به بعد نیاز دارد.",
+            tl("«تست مرورگر» صفحه‌ای از ورودی باز می‌کند که خودش می‌گوید مرورگرتان از DNS ورودی استفاده می‌کند یا نه، و اگر نه، چه چیزی را خاموش کنید (Secure DNS در کروم، DNS over HTTPS در فایرفاکس). این صفحه به پنل نسخه‌ی 0.21.1 به بعد نیاز دارد.", "“Browser test” opens a page from the entry that tells you whether your browser uses the entry DNS, and if not, what to turn off (Secure DNS in Chrome, DNS over HTTPS in Firefox). This page needs panel version 0.21.1 or later."),
             color = Xo.Dim, fontSize = 12.sp
         )
     }
@@ -330,7 +331,7 @@ fun PingChip(ms: Int?, onTap: () -> Unit) {
             .padding(horizontal = 2.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (ms == null) Chip("پینگ", Xo.Dim) else PingBadge(ms)
+        if (ms == null) Chip(tl("پینگ", "Ping"), Xo.Dim) else PingBadge(ms)
     }
 }
 
@@ -339,7 +340,7 @@ fun PingChip(ms: Int?, onTap: () -> Unit) {
 fun PingBadge(ms: Int) {
     when {
         ms == app.xo.ui.Vm.TESTING -> CircularProgressIndicator(color = Xo.Soft, strokeWidth = 1.5.dp, modifier = Modifier.size(14.dp))
-        ms < 0 -> Chip("بی‌پاسخ", Xo.Bad)
+        ms < 0 -> Chip(tl("بی‌پاسخ", "No reply"), Xo.Bad)
         else -> Chip("$ms ms", ltr = true, color = if (ms < 300) Xo.Good else if (ms < 800) Xo.Gold else Xo.Bad)
     }
 }
@@ -352,12 +353,12 @@ fun PingBadge(ms: Int) {
 @Composable
 fun ShareDialog(vm: Vm, title: String, text: String, onDelete: (() -> Unit)? = null, close: () -> Unit) {
     val ctx = LocalContext.current
-    XoDialog(title, close, "کپی", {
+    XoDialog(title, close, tl("کپی", "Copy"), {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("X1", text))
-        vm.toast("کپی شد"); close()
-    }, dismiss = "بستن") {
+        vm.toast(tl("کپی شد", "Copied")); close()
+    }, dismiss = tl("بستن", "Close")) {
         if (text.length <= Qr.MAX) QrImage(text, Modifier.fillMaxWidth())
-        else Text("برای QR خیلی بلند است؛ کپی کنید.", color = Xo.Soft, fontSize = 12.sp)
+        else Text(tl("برای QR خیلی بلند است؛ کپی کنید.", "Too long for QR; copy it instead."), color = Xo.Soft, fontSize = 12.sp)
         Gap(8)
         Text(
             text.take(400) + if (text.length > 400) " …" else "", color = Xo.Dim, fontSize = 11.sp, maxLines = 4,
@@ -365,9 +366,9 @@ fun ShareDialog(vm: Vm, title: String, text: String, onDelete: (() -> Unit)? = n
         )
         Gap(10)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onDelete != null) SmallBtn("حذف", Xo.Bad) { onDelete() }
+            if (onDelete != null) SmallBtn(tl("حذف", "Delete"), Xo.Bad) { onDelete() }
             Spacer(Modifier.width(8.dp))
-            SmallBtn("اشتراک…") {
+            SmallBtn(tl("اشتراک…", "Share…")) {
                 try {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title))
                 } catch (_: Exception) {}

@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import app.xo.xray.GeoIp
 import app.xo.xray.LearnedIr
 import app.xo.xray.XrayConfig
@@ -91,9 +92,9 @@ data class VpnRequest(
  *    as in Android 0.4.3/0.4.4.
  */
 object XrayWin {
-    private const val NO_GEO = "فایل‌های geo پیدا نشد؛ فقط شبکه‌ی داخلی (و فهرست «همیشه مستقیم») مستقیم می‌رود"
-    private const val NO_WFP = "فیلتر نشت DNS ویندوز (WFP) اضافه نشد؛ VPN بدون آن روشن است"
-    const val BLOCKED = "VPN قطع است و کیل‌سوییچ اینترنت را بسته نگه داشته (بدون نشت آی‌پی). دوباره وصل شوید یا VPN را خاموش کنید."
+    private val NO_GEO: String get() = tl("فایل‌های geo پیدا نشد؛ فقط شبکه‌ی داخلی (و فهرست «همیشه مستقیم») مستقیم می‌رود", "Geo files not found; only the local network (and the “Always direct” list) goes direct")
+    private val NO_WFP: String get() = tl("فیلتر نشت DNS ویندوز (WFP) اضافه نشد؛ VPN بدون آن روشن است", "Windows DNS leak filter (WFP) wasn't added; the VPN is on without it")
+    val BLOCKED: String get() = tl("VPN قطع است و کیل‌سوییچ اینترنت را بسته نگه داشته (بدون نشت آی‌پی). دوباره وصل شوید یا VPN را خاموش کنید.", "VPN is disconnected and the kill switch is keeping the internet blocked (no IP leak). Reconnect or turn off the VPN.")
 
     val status = MutableStateFlow(XrayStatus())
     @Volatile private var proc: Process? = null
@@ -188,12 +189,12 @@ object XrayWin {
                     if (m == Mode.IN_PLACE) {
                         val err = switchInPlace(req, my)
                         if (err == null) return@synchronized
-                        Timeline.add("جابه‌جایی درجا نشد ($err)؛ Xray با کیل‌سوییچ از نو روشن می‌شود")
+                        Timeline.add(tl("جابه‌جایی درجا نشد ($err)؛ Xray با کیل‌سوییچ از نو روشن می‌شود", "Seamless switch failed ($err); restarting Xray with kill switch"))
                     }
                     fullStart(req, my, wasOn = m != Mode.FRESH)
                 } catch (e: Throwable) {
-                    Timeline.add("خطا: ${e.message}")
-                    failed(req, "وصل نشد: ${e.message ?: e.javaClass.simpleName}", keepBlocked = m != Mode.FRESH || held)
+                    Timeline.add(tl("خطا: ${e.message}", "Error: ${e.message}"))
+                    failed(req, tl("وصل نشد: ${e.message ?: e.javaClass.simpleName}", "Couldn't connect: ${e.message ?: e.javaClass.simpleName}"), keepBlocked = m != Mode.FRESH || held)
                 }
             }
         }
@@ -214,17 +215,17 @@ object XrayWin {
     }
 
     private fun fullStart(req: VpnRequest, my: Int, wasOn: Boolean) {
-        if (!available()) throw Exception("xray.exe کنار برنامه نیست")
-        if (!Elevation.isAdmin && Paths.isWindows) throw Exception("برای VPN باید X1 با دسترسی Administrator اجرا شود")
+        if (!available()) throw Exception(tl("xray.exe کنار برنامه نیست", "xray.exe isn't next to the app"))
+        if (!Elevation.isAdmin && Paths.isWindows) throw Exception(tl("برای VPN باید X1 با دسترسی Administrator اجرا شود", "VPN needs X1 to run as Administrator"))
         // an NRPT rule / adapter DNS left by the DNS tab would send Windows' queries outside the TUN
         try { if (DnsMode.guard.hasBackup() && !DnsMode.status.value.on) DnsMode.recover() } catch (_: Exception) {}
-        Timeline.add((if (wasOn) "اتصال دوباره: " else "وصل: ") + req.name + " · " + req.server)
+        Timeline.add((if (wasOn) tl("اتصال دوباره: ", "Reconnect: ") else tl("وصل: ", "Connected: ")) + req.name + " · " + req.server)
         val out = JSONObject(req.outbound)
         var note = ""
-        guard(req)?.let { note = "کیل‌سوییچ روشن نشد ($it)؛ فیلترهای خود Xray فقط تا وقتی روشن است جلوی نشت را می‌گیرند" }
+        guard(req)?.let { note = tl("کیل‌سوییچ روشن نشد ($it)؛ فیلترهای خود Xray فقط تا وقتی روشن است جلوی نشت را می‌گیرند", "Kill switch didn't turn on ($it); Xray's own filters only prevent leaks while it's running") }
         // the way out, from the routing table (X1's TUN left out), before the old Xray goes
         val (choice, _) = pickIface(session?.outIface ?: status.value.outIface)
-        Timeline.add("خروجی: " + lastIfaceWhy)
+        Timeline.add(tl("خروجی: ", "Outbound: ") + lastIfaceWhy)
         killProc()
         var geo = geoReady()
         var wfp = true
@@ -255,7 +256,7 @@ object XrayWin {
         session = Session(req, out, o, lastIfaceWhy, ctx, if (ctx != null) log else null)
         status.value = XrayStatus(on = true, cfgId = req.cfgId, cfgName = req.name, server = req.server, socksPort = port,
             iranDirect = req.iranDirect, note = note, killSwitch = KillSwitch.active, outIface = o.outIface)
-        Timeline.add("روشن شد (socks $port، api $api، خروجی ${o.outIface.ifEmpty { "auto" }}، کیل‌سوییچ ${if (KillSwitch.active) "روشن" else "خاموش"})")
+        Timeline.add(tl("روشن شد (socks $port، api $api، خروجی ${o.outIface.ifEmpty { "auto" }}، کیل‌سوییچ ${if (KillSwitch.active) "روشن" else "خاموش"})", "Started (socks $port, api $api, outbound ${o.outIface.ifEmpty { "auto" }}, kill switch ${if (KillSwitch.active) "on" else "off"})"))
         Crash.mark("VPN on: ${req.name}")
         watch()
         startHealth()
@@ -264,7 +265,7 @@ object XrayWin {
     /** Swaps the proxy outbound of the running Xray; null on success. TUN, routes and filters stay up the whole time. */
     private fun switchInPlace(req: VpnRequest, my: Int): String? {
         val s = session ?: return "no session"
-        Timeline.add("جابه‌جایی درجا: ${s.req.name} ← ${req.name}")
+        Timeline.add(tl("جابه‌جایی درجا: ${s.req.name} ← ${req.name}", "Seamless switch: ${s.req.name} → ${req.name}"))
         // the server name stays a name: the running Xray's DNS has it among serverNames (mode() checked)
         val out = JSONObject(req.outbound)
         val newFile = File(Paths.data, "xray-out-new.json").apply { writeText(XrayConfig.outboundFile(out)) }
@@ -276,7 +277,7 @@ object XrayWin {
             val add = Shell.run(listOf(exe.absolutePath, "api", "ado", server, newFile.absolutePath), 10_000, Paths.bin)
             if (!add.ok) {
                 val back = Shell.run(listOf(exe.absolutePath, "api", "ado", server, oldFile.absolutePath), 10_000, Paths.bin)
-                Timeline.add("ado نشد؛ کانفیگ قبلی ${if (back.ok) "برگشت" else "هم برنگشت"}")
+                Timeline.add(tl("ado نشد؛ کانفیگ قبلی ${if (back.ok) "برگشت" else "هم برنگشت"}", "ado failed; the previous config ${if (back.ok) "was restored" else "wasn't restored either"}"))
                 return "ado: ${add.out.trim().takeLast(200)}"
             }
         } finally {
@@ -287,11 +288,11 @@ object XrayWin {
         try { runConfig.writeText(XrayConfig.full(out, s.opts)) } catch (_: Exception) {}
         session = Session(req.copy(serverNames = s.req.serverNames, learned = s.req.learned), out, s.opts, s.ifaceWhy, s.learnCtx, s.dnsLog)
         val ms = httpDelay(s.socksPort).takeIf { it > 0 } ?: httpDelay(s.socksPort)
-        Timeline.add("جابه‌جا شد به ${req.name} · ${if (ms > 0) "${ms}ms" else "سرور تازه جواب نداد"}")
+        Timeline.add(tl("جابه‌جا شد به ${req.name} · ${if (ms > 0) "${ms}ms" else "سرور تازه جواب نداد"}", "Switched to ${req.name} · ${if (ms > 0) "${ms}ms" else "new server didn't reply"}"))
         status.update {
             it.copy(on = true, starting = false, cfgId = req.cfgId, cfgName = req.name, server = req.server, iranDirect = req.iranDirect,
                 killSwitch = KillSwitch.active, blocked = false, outIface = s.outIface,
-                note = if (ms > 0) "" else "به «${req.name}» رفت ولی این سرور جواب نمی‌دهد")
+                note = if (ms > 0) "" else tl("به «${req.name}» رفت ولی این سرور جواب نمی‌دهد", "Reached “${req.name}” but this server isn't responding"))
         }
         Crash.mark("VPN switch: ${req.name}")
         return null
@@ -329,14 +330,14 @@ object XrayWin {
         val until = System.currentTimeMillis() + 25_000
         while (System.currentTimeMillis() < until) {
             if (my != gen) return "cancelled"
-            if (!p.isAlive) return lastError() ?: "Xray بسته شد (کد ${p.exitValue()})"
+            if (!p.isAlive) return lastError() ?: tl("Xray بسته شد (کد ${p.exitValue()})", "Xray stopped (code ${p.exitValue()})")
             if (portOpen(port)) {
                 Thread.sleep(300)
-                return if (p.isAlive) null else lastError() ?: "Xray بسته شد"
+                return if (p.isAlive) null else lastError() ?: tl("Xray بسته شد", "Xray stopped")
             }
             Thread.sleep(200)
         }
-        return "Xray در ۲۵ ثانیه آماده نشد" + (lastError()?.let { ": $it" } ?: "")
+        return tl("Xray در ۲۵ ثانیه آماده نشد", "Xray wasn't ready within 25 seconds") + (lastError()?.let { ": $it" } ?: "")
     }
 
     /** The most telling lines of Xray's output (errors first). */
@@ -355,10 +356,10 @@ object XrayWin {
         Thread({
             p.waitFor()
             if (stopping || proc !== p) return@Thread
-            val why = lastError() ?: "کد ${p.exitValue()}"
+            val why = lastError() ?: tl("کد ${p.exitValue()}", "Code ${p.exitValue()}")
             proc = null
             try { pidFile.delete() } catch (_: Exception) {}
-            Timeline.add("Xray خودش بسته شد (کد ${p.exitValue()}): $why")
+            Timeline.add(tl("Xray خودش بسته شد (کد ${p.exitValue()}): $why", "Xray stopped by itself (code ${p.exitValue()}): $why"))
             autoReconnect("Xray بسته شد: $why")
         }, "xray-watch").apply { isDaemon = true; start() }
     }
@@ -369,20 +370,20 @@ object XrayWin {
         stopHealth()
         val now = System.currentTimeMillis()
         if (counts && now - lastAuto < 3 * 60_000) {
-            Timeline.add("اتصال دوباره‌ی خودکار همین تازگی امتحان شده بود؛ خاموش ماند")
+            Timeline.add(tl("اتصال دوباره‌ی خودکار همین تازگی امتحان شده بود؛ خاموش ماند", "Auto reconnect was just tried; stayed off"))
             failed(s.req, why, keepBlocked = true)
             return
         }
         if (counts) lastAuto = now
         drain()
-        status.update { it.copy(on = false, starting = true, note = "$why\nدوباره وصل می‌شود…", killSwitch = KillSwitch.active) }
+        status.update { it.copy(on = false, starting = true, note = tl("$why\nدوباره وصل می‌شود…", "$why\nReconnecting…"), killSwitch = KillSwitch.active) }
         val my = synchronized(this) { ++gen }
         ops.launch {
             synchronized(opLock) {
                 if (my != gen) return@synchronized
                 try { fullStart(s.req, my, wasOn = true) } catch (e: Throwable) {
-                    Timeline.add("اتصال دوباره نشد: ${e.message}")
-                    failed(s.req, "$why\nاتصال دوباره هم نشد: ${e.message ?: ""}", keepBlocked = true)
+                    Timeline.add(tl("اتصال دوباره نشد: ${e.message}", "Reconnect failed: ${e.message}"))
+                    failed(s.req, tl("$why\nاتصال دوباره هم نشد: ${e.message ?: ""}", "$why\nReconnecting also failed: ${e.message ?: ""}"), keepBlocked = true)
                 }
             }
         }
@@ -407,11 +408,11 @@ object XrayWin {
                 tick++
                 val now = System.currentTimeMillis()
                 val woke = now - last > 60_000
-                if (woke) Timeline.add("ویندوز از خواب برگشت (${(now - last) / 1000} ثانیه وقفه)")
+                if (woke) Timeline.add(tl("ویندوز از خواب برگشت (${(now - last) / 1000} ثانیه وقفه)", "Windows woke from sleep (${(now - last) / 1000} s gap)"))
                 last = now
                 val n = NetWatch.signature()
                 val changed = n != net && n.isNotEmpty()
-                if (changed) { Timeline.add("شبکه عوض شد: $n"); net = n }
+                if (changed) { Timeline.add(tl("شبکه عوض شد: $n", "Network changed: $n")); net = n }
                 val s = session ?: break
                 if (tick % 4 == 0) drain()
                 if (proc?.isAlive != true || status.value.starting) continue
@@ -420,7 +421,7 @@ object XrayWin {
                 if (changed || woke || tick % 4 == 0) {
                     val (c, _) = pickIface(s.outIface)
                     if (c != null && c.alias != s.outIface) {
-                        Timeline.add("خروجی عوض شد: ${s.outIface.ifEmpty { "auto" }} ← ${c.why}")
+                        Timeline.add(tl("خروجی عوض شد: ${s.outIface.ifEmpty { "auto" }} ← ${c.why}", "Outbound changed: ${s.outIface.ifEmpty { "auto" }} → ${c.why}"))
                         killProcQuiet()
                         autoReconnect("راه خروج اینترنت عوض شد (${c.alias})", counts = false)
                         break
@@ -430,14 +431,14 @@ object XrayWin {
                 if (tick % 2 != 0) continue
                 val ms = httpDelay(s.socksPort)
                 if (ms > 0) {
-                    if (misses >= 2) Timeline.add("سرور دوباره جواب داد (${ms}ms)")
-                    if (misses > 0 && status.value.note.startsWith("سرور")) status.update { it.copy(note = "") }
+                    if (misses >= 2) Timeline.add(tl("سرور دوباره جواب داد (${ms}ms)", "Server replied again (${ms}ms)"))
+                    if (misses > 0 && status.value.note.startsWith(tl("سرور", "Server"))) status.update { it.copy(note = "") }
                     misses = 0; continue
                 }
                 misses++
-                if (misses == 2) { Timeline.add("سرور یک دقیقه جواب نداده"); status.update { it.copy(note = "سرور جواب نمی‌دهد…") } }
+                if (misses == 2) { Timeline.add(tl("سرور یک دقیقه جواب نداده", "Server hasn't replied for a minute")); status.update { it.copy(note = tl("سرور جواب نمی‌دهد…", "Server isn't responding…")) } }
                 if (misses >= 3) {
-                    Timeline.add("سرور یک دقیقه و نیم جواب نداد")
+                    Timeline.add(tl("سرور یک دقیقه و نیم جواب نداد", "Server didn't reply for a minute and a half"))
                     misses = 0
                     if (System.currentTimeMillis() - lastAuto > 3 * 60_000) {
                         // the next pick prefers another way out, if there is one
@@ -466,7 +467,7 @@ object XrayWin {
             try { dnsLogFile.delete() } catch (_: Exception) {}
             KillSwitch.release()
         }
-        if (was.on || was.blocked) Timeline.add("خاموش شد")
+        if (was.on || was.blocked) Timeline.add(tl("خاموش شد", "Turned off"))
         status.value = XrayStatus(note = if (was.on || was.blocked) "" else was.note, iranDirect = was.iranDirect)
     }
 
@@ -502,7 +503,7 @@ object XrayWin {
      */
     fun recoverLeftover() {
         if (!KillSwitch.leftover()) return
-        status.value = XrayStatus(note = "X1 پیش از این درست بسته نشد.\n$BLOCKED", killSwitch = true, blocked = true)
+        status.value = XrayStatus(note = tl("X1 پیش از این درست بسته نشد.\n$BLOCKED", "X1 didn't close properly before.\n$BLOCKED"), killSwitch = true, blocked = true)
     }
 
     private fun killProcQuiet() { stopping = true; try { killProc() } finally { stopping = false } }

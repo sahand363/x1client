@@ -1,5 +1,6 @@
 package app.xo.win
 
+import app.xo.data.tl
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -70,6 +71,9 @@ fun main(args: Array<String>) {
         try { XrayWin.stop() } catch (_: Throwable) {}
     }, "x1-exit"))
 
+    // 0.3.0: English for a new install, Persian for one already in use
+    app.xo.data.Lang.en = app.xo.data.Lang.start(Prefs.app.getString("lang", "").ifEmpty { null }, java.io.File(Paths.data, "xo.json").exists())
+    if (!Prefs.app.contains("lang")) Prefs.app.putString("lang", if (app.xo.data.Lang.en) "en" else "fa")
     val store = Store(Paths.data)
     // 0.2.1: X1's own pings go straight out of the real adapter while a tunnel is up
     if (Paths.isWindows) app.xo.data.Pinger.direct = { block -> XrayWin.direct(block = block) }
@@ -102,7 +106,7 @@ fun main(args: Array<String>) {
             XrayWin.status.collect { s ->
                 val (up, alert) = DropWatch.next(wasUp, s)
                 wasUp = up
-                if (alert) tray.sendNotification(androidx.compose.ui.window.Notification("VPN قطع شد", DropWatch.text(s), androidx.compose.ui.window.Notification.Type.Warning))
+                if (alert) tray.sendNotification(androidx.compose.ui.window.Notification(tl("VPN قطع شد", "VPN disconnected"), DropWatch.text(s), androidx.compose.ui.window.Notification.Type.Warning))
             }
         }
 
@@ -126,16 +130,16 @@ fun main(args: Array<String>) {
         }
 
         Tray(icon = icon, state = tray, tooltip = "X1", onAction = { visible = true; winState.isMinimized = false }) {
-            Item("نمایش X1", onClick = { visible = true; winState.isMinimized = false })
+            Item(tl("نمایش X1", "Show X1"), onClick = { visible = true; winState.isMinimized = false })
             Separator()
-            Item("خاموش کردن همه و خروج", onClick = { exitAll() })
+            Item(tl("خاموش کردن همه و خروج", "Turn off all and exit"), onClick = { exitAll() })
         }
         Window(
             onCloseRequest = {
                 // something is on: keep running in the tray (the connection needs X1); otherwise just close
                 if (vm.anyOn) {
                     visible = false
-                    if (!trayHint) { trayHint = true; tray.sendNotification(androidx.compose.ui.window.Notification("X1", "X1 در سینی کنار ساعت روشن است. برای خروج: راست‌کلیک ← خروج")) }
+                    if (!trayHint) { trayHint = true; tray.sendNotification(androidx.compose.ui.window.Notification("X1", tl("X1 در سینی کنار ساعت روشن است. برای خروج: راست‌کلیک ← خروج", "X1 is running in the tray next to the clock. To exit: right-click → Exit"))) }
                 } else exitAll()
             },
             state = winState, visible = visible, title = "X1", icon = icon,

@@ -1,5 +1,6 @@
 package app.xo.xray
 
+import app.xo.data.tl
 import app.xo.data.Links
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,7 +31,7 @@ object XrayConfig {
         setOf("vless", "vmess", "trojan", "ss", "hysteria2", "hy2")
 
     /** Why [link] cannot run in the VPN tab, or null when it can. */
-    fun problem(link: String): String? = try { outbound(link); null } catch (e: UnsupportedLink) { e.message } catch (e: Exception) { "لینک خراب است" }
+    fun problem(link: String): String? = try { outbound(link); null } catch (e: UnsupportedLink) { e.message } catch (e: Exception) { tl("لینک خراب است", "Link is broken") }
 
     /** One share link -> its "proxy" outbound. Throws [UnsupportedLink] with a readable reason. */
     fun outbound(link: String): JSONObject {
@@ -41,17 +42,17 @@ object XrayConfig {
             "vmess" -> vmess(link.trim())
             "ss" -> shadowsocks(link.trim())
             "hysteria2", "hy2" -> hysteria2(link.trim())
-            "tuic" -> throw UnsupportedLink("TUIC در موتور Xray نیست")
-            "wireguard", "wg" -> throw UnsupportedLink("وایرگارد در تب WireGuard روشن می‌شود")
-            else -> throw UnsupportedLink("نوع لینک شناخته نشد: $scheme")
+            "tuic" -> throw UnsupportedLink(tl("TUIC در موتور Xray نیست", "TUIC isn't in the Xray engine"))
+            "wireguard", "wg" -> throw UnsupportedLink(tl("وایرگارد در تب WireGuard روشن می‌شود", "WireGuard is turned on in the WireGuard tab"))
+            else -> throw UnsupportedLink(tl("نوع لینک شناخته نشد: $scheme", "Unknown link type: $scheme"))
         }
     }
 
     // ---------------------------------------------------------------- protocols
 
     private fun vless(link: String): JSONObject {
-        val u = Links.split(link) ?: throw UnsupportedLink("لینک vless خراب است")
-        if (u.host.isEmpty() || u.user.isEmpty()) throw UnsupportedLink("لینک vless آدرس یا شناسه ندارد")
+        val u = Links.split(link) ?: throw UnsupportedLink(tl("لینک vless خراب است", "vless link is broken"))
+        if (u.host.isEmpty() || u.user.isEmpty()) throw UnsupportedLink(tl("لینک vless آدرس یا شناسه ندارد", "vless link has no address or ID"))
         val q = u.query
         val user = JSONObject().put("id", u.user).put("encryption", q["encryption"]?.ifBlank { null } ?: "none")
         q["flow"]?.takeIf { it.isNotBlank() }?.let { user.put("flow", it) }
@@ -64,8 +65,8 @@ object XrayConfig {
     }
 
     private fun trojan(link: String): JSONObject {
-        val u = Links.split(link) ?: throw UnsupportedLink("لینک trojan خراب است")
-        if (u.host.isEmpty() || u.user.isEmpty()) throw UnsupportedLink("لینک trojan آدرس یا رمز ندارد")
+        val u = Links.split(link) ?: throw UnsupportedLink(tl("لینک trojan خراب است", "trojan link is broken"))
+        if (u.host.isEmpty() || u.user.isEmpty()) throw UnsupportedLink(tl("لینک trojan آدرس یا رمز ندارد", "trojan link has no address or password"))
         val q = u.query
         val server = JSONObject().put("address", u.host).put("port", port(u.port)).put("password", u.user)
         q["flow"]?.takeIf { it.isNotBlank() }?.let { server.put("flow", it) }
@@ -76,11 +77,11 @@ object XrayConfig {
     }
 
     private fun vmess(link: String): JSONObject {
-        val body = Links.b64(link.substringAfter("://").substringBefore('#')) ?: throw UnsupportedLink("لینک vmess خراب است")
-        val j = try { JSONObject(body) } catch (_: Exception) { throw UnsupportedLink("لینک vmess خراب است") }
+        val body = Links.b64(link.substringAfter("://").substringBefore('#')) ?: throw UnsupportedLink(tl("لینک vmess خراب است", "vmess link is broken"))
+        val j = try { JSONObject(body) } catch (_: Exception) { throw UnsupportedLink(tl("لینک vmess خراب است", "vmess link is broken")) }
         val host = j.optString("add")
         val id = j.optString("id")
-        if (host.isEmpty() || id.isEmpty()) throw UnsupportedLink("لینک vmess آدرس یا شناسه ندارد")
+        if (host.isEmpty() || id.isEmpty()) throw UnsupportedLink(tl("لینک vmess آدرس یا شناسه ندارد", "vmess link has no address or ID"))
         val user = JSONObject().put("id", id).put("security", j.optString("scy").ifBlank { "auto" })
         val settings = JSONObject().put("vnext", JSONArray().put(
             JSONObject().put("address", host).put("port", port(j.optString("port").toIntOrNull() ?: 0)).put("users", JSONArray().put(user))
@@ -113,8 +114,8 @@ object XrayConfig {
         var rest = link.substringAfter("://").substringBefore('#')
         val query = rest.substringAfter('?', "")
         rest = rest.substringBefore('?').trimEnd('/')
-        if (query.split('&').any { it.startsWith("plugin=") && it.length > 7 }) throw UnsupportedLink("Shadowsocks با پلاگین پشتیبانی نمی‌شود")
-        val userHost = if (rest.contains('@')) rest else Links.b64(rest) ?: throw UnsupportedLink("لینک ss خراب است")
+        if (query.split('&').any { it.startsWith("plugin=") && it.length > 7 }) throw UnsupportedLink(tl("Shadowsocks با پلاگین پشتیبانی نمی‌شود", "Shadowsocks with a plugin isn't supported"))
+        val userHost = if (rest.contains('@')) rest else Links.b64(rest) ?: throw UnsupportedLink(tl("لینک ss خراب است", "ss link is broken"))
         var user = Links.dec(userHost.substringBeforeLast('@'))
         if (!user.contains(':')) user = Links.b64(user) ?: user
         val hp = userHost.substringAfterLast('@')
@@ -127,7 +128,7 @@ object XrayConfig {
         }
         val method = user.substringBefore(':')
         val pass = user.substringAfter(':', "")
-        if (host.isEmpty() || method.isEmpty() || pass.isEmpty()) throw UnsupportedLink("لینک ss ناقص است")
+        if (host.isEmpty() || method.isEmpty() || pass.isEmpty()) throw UnsupportedLink(tl("لینک ss ناقص است", "ss link is incomplete"))
         val server = JSONObject().put("address", host).put("port", port(port)).put("method", method).put("password", pass)
         return JSONObject().put("tag", PROXY).put("protocol", "shadowsocks")
             .put("settings", JSONObject().put("servers", JSONArray().put(server)))
@@ -135,8 +136,8 @@ object XrayConfig {
     }
 
     private fun hysteria2(link: String): JSONObject {
-        val u = Links.split(link) ?: throw UnsupportedLink("لینک hysteria2 خراب است")
-        if (u.host.isEmpty()) throw UnsupportedLink("لینک hysteria2 آدرس ندارد")
+        val u = Links.split(link) ?: throw UnsupportedLink(tl("لینک hysteria2 خراب است", "hysteria2 link is broken"))
+        if (u.host.isEmpty()) throw UnsupportedLink(tl("لینک hysteria2 آدرس ندارد", "hysteria2 link has no address"))
         val q = u.query
         val auth = u.user
         val tls = JSONObject().put("serverName", (q["sni"] ?: q["peer"])?.ifBlank { null } ?: u.host)
@@ -160,8 +161,8 @@ object XrayConfig {
     private fun port(p: Int) = if (p in 1..65535) p else 443
 
     // Xray-core 26.x refuses these outright ("prohibited unless the server address is a private IP or domain")
-    private const val PLAIN_VLESS = "Xray اجازه نمی‌دهد vless بدون TLS/REALITY به سرور عمومی وصل شود؛ از کانفیگ TLS یا REALITY استفاده کنید"
-    private const val PLAIN_TROJAN = "Xray اجازه نمی‌دهد trojan بدون TLS به سرور عمومی وصل شود"
+    private val PLAIN_VLESS: String get() = tl("Xray اجازه نمی‌دهد vless بدون TLS/REALITY به سرور عمومی وصل شود؛ از کانفیگ TLS یا REALITY استفاده کنید", "Xray doesn't allow vless without TLS/REALITY to connect to a public server; use a TLS or REALITY config")
+    private val PLAIN_TROJAN: String get() = tl("Xray اجازه نمی‌دهد trojan بدون TLS به سرور عمومی وصل شود", "Xray doesn't allow trojan without TLS to connect to a public server")
 
     /** Not a private/loopback/link-local address or a local-only name (same idea as Xray's own check). */
     fun isPublic(host: String): Boolean {
@@ -266,7 +267,7 @@ object XrayConfig {
                 if (p.host.isNotEmpty()) x.put("host", p.host)
                 if (p.mode.isNotEmpty()) x.put("mode", p.mode)
                 if (p.extra.isNotEmpty()) {
-                    val e = try { JSONObject(p.extra) } catch (_: Exception) { throw UnsupportedLink("پارامتر extra در xhttp خراب است") }
+                    val e = try { JSONObject(p.extra) } catch (_: Exception) { throw UnsupportedLink(tl("پارامتر extra در xhttp خراب است", "extra parameter in xhttp is broken")) }
                     // 3x-ui emits extra={"mode":"auto"}; mode is a top-level
                     // xhttpSettings field, not an extra field.
                     e.remove("mode")
@@ -299,8 +300,8 @@ object XrayConfig {
                 }
                 s.put("finalmask", JSONObject().put("udp", masks))
             }
-            "h2", "http", "quic" -> throw UnsupportedLink("ترنسپورت ${p.network} از Xray حذف شده است")
-            else -> throw UnsupportedLink("ترنسپورت ناشناخته: ${p.network}")
+            "h2", "http", "quic" -> throw UnsupportedLink(tl("ترنسپورت ${p.network} از Xray حذف شده است", "Transport ${p.network} has been removed from Xray"))
+            else -> throw UnsupportedLink(tl("ترنسپورت ناشناخته: ${p.network}", "Unknown transport: ${p.network}"))
         }
 
         when (p.security) {
@@ -317,8 +318,8 @@ object XrayConfig {
                 s.put("tlsSettings", t)
             }
             "reality" -> {
-                if (s.getString("network") !in setOf("raw", "xhttp", "grpc")) throw UnsupportedLink("REALITY فقط با tcp، xhttp و grpc کار می‌کند")
-                if (p.pbk.isEmpty()) throw UnsupportedLink("کانفیگ REALITY کلید عمومی (pbk) ندارد")
+                if (s.getString("network") !in setOf("raw", "xhttp", "grpc")) throw UnsupportedLink(tl("REALITY فقط با tcp، xhttp و grpc کار می‌کند", "REALITY only works with tcp, xhttp and grpc"))
+                if (p.pbk.isEmpty()) throw UnsupportedLink(tl("کانفیگ REALITY کلید عمومی (pbk) ندارد", "REALITY config has no public key (pbk)"))
                 s.put("security", "reality")
                 val r = JSONObject().put("publicKey", p.pbk).put("fingerprint", p.fp.ifEmpty { "chrome" })
                 sniOf(p, hostSni).takeIf { it.isNotEmpty() }?.let { r.put("serverName", it) }
@@ -327,7 +328,7 @@ object XrayConfig {
                 if (p.pqv.isNotEmpty()) r.put("mldsa65Verify", p.pqv)
                 s.put("realitySettings", r)
             }
-            else -> throw UnsupportedLink("security ناشناخته: ${p.security}")
+            else -> throw UnsupportedLink(tl("security ناشناخته: ${p.security}", "Unknown security: ${p.security}"))
         }
         return s
     }

@@ -46,7 +46,7 @@ val Vazir = FontFamily(
 fun XoTheme(content: @Composable () -> Unit) {
     val base = Typography()
     // the whole UI reads right to left, even a line that starts with a Latin word (DNS, TCP)
-    fun TextStyle.v() = copy(fontFamily = Vazir, textDirection = androidx.compose.ui.text.style.TextDirection.Rtl)
+    fun TextStyle.v() = copy(fontFamily = Vazir, textDirection = if (app.xo.data.Lang.en) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Rtl)
     val typo = Typography(
         displayLarge = base.displayLarge.v(), displayMedium = base.displayMedium.v(), displaySmall = base.displaySmall.v(),
         headlineLarge = base.headlineLarge.v(), headlineMedium = base.headlineMedium.v(), headlineSmall = base.headlineSmall.v(),
@@ -63,7 +63,7 @@ fun XoTheme(content: @Composable () -> Unit) {
         ),
         typography = typo,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() }
+        CompositionLocalProvider(LocalLayoutDirection provides if (app.xo.data.Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) { content() }
     }
 }
 

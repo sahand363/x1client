@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,7 +60,7 @@ abstract class Vm {
      */
     fun importText(text: String, into: String = subTab): Boolean {
         val t = text.trim()
-        if (t.isEmpty()) { toast("چیزی برای وارد کردن نیست (کلیپ‌بورد خالی است)"); return false }
+        if (t.isEmpty()) { toast(tl("چیزی برای وارد کردن نیست (کلیپ‌بورد خالی است)", "Nothing to import (clipboard is empty)")); return false }
         if (t.contains("[Interface]")) return addWg("", t)
         val lines = t.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val subs = lines.filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -72,24 +73,24 @@ abstract class Vm {
             launch { refresh(r.id) }
         }
         if (rest.isEmpty()) {
-            toast(when { made == 1 -> "ساب اضافه شد؛ در حال دریافت…"; made > 1 -> "$made ساب اضافه شد"; else -> "این ساب از قبل اضافه شده" })
+            toast(when { made == 1 -> tl("ساب اضافه شد؛ در حال دریافت…", "Sub added; fetching…"); made > 1 -> tl("$made ساب اضافه شد", "$made subs added"); else -> tl("این ساب از قبل اضافه شده", "This sub is already added") })
             return made > 0
         }
         val all = store.state.value.ribbons
         val target = all.firstOrNull { it.id == into && it.sub.isBlank() } ?: all.firstOrNull { it.sub.isBlank() }
-        val r = target ?: store.addRibbon("دستی", "")
+        val r = target ?: store.addRibbon(tl("دستی", "Manual"), "")
         val (n, w) = store.addManual(r.id, rest.joinToString("\n"))
         if (n == 0 && w == 0) {
             if (target == null) store.deleteRibbon(r.id)
-            if (made == 0) toast("لینکی شناخته نشد (vless، vmess، trojan، ss، hy2، tuic، wireguard یا لینک ساب)")
+            if (made == 0) toast(tl("لینکی شناخته نشد (vless، vmess، trojan، ss، hy2، tuic، wireguard یا لینک ساب)", "No link recognized (vless, vmess, trojan, ss, hy2, tuic, wireguard or a sub link)"))
             return made > 0
         }
         if (n > 0) setSub(r.id)
         toast(when {
-            w == 0 -> "$n کانفیگ به «${r.name}» اضافه شد"
-            n == 0 -> "$w تونل وایرگارد به تب وایرگارد اضافه شد"
-            else -> "$n کانفیگ اضافه شد و $w تونل وایرگارد به تب وایرگارد رفت"
-        } + if (made > 0) " (و $made ساب)" else "")
+            w == 0 -> tl("$n کانفیگ به «${r.name}» اضافه شد", "$n configs added to “${r.name}”")
+            n == 0 -> tl("$w تونل وایرگارد به تب وایرگارد اضافه شد", "$w WireGuard tunnels added to the WireGuard tab")
+            else -> tl("$n کانفیگ اضافه شد و $w تونل وایرگارد به تب وایرگارد رفت", "$n configs added and $w WireGuard tunnels moved to the WireGuard tab")
+        } + if (made > 0) tl(" (و $made ساب)", " (and $made subs)") else "")
         return true
     }
     open fun saveSubTab(id: String) {}
@@ -137,7 +138,7 @@ abstract class Vm {
     fun safe(block: () -> Unit) {
         try { block() } catch (e: Throwable) {
             dnsBusy = false; vpnBusy = false
-            toast("خطا: ${e.message ?: e.javaClass.simpleName}")
+            toast(tl("خطا: ${e.message ?: e.javaClass.simpleName}", "Error: ${e.message ?: e.javaClass.simpleName}"))
         }
     }
     abstract suspend fun entryIp(c: Cfg): String?
@@ -193,7 +194,7 @@ abstract class Vm {
         val xs = app.xo.xray.Xray.status.value
         if ((xs.on || xs.starting) && c.id != xs.cfgId) {
             switchVpn(c.id)
-            toast("رفتن به «${c.name}» بدون قطع شدن")
+            toast(tl("رفتن به «${c.name}» بدون قطع شدن", "Switch to “${c.name}” without disconnecting"))
         }
     }
 
@@ -203,10 +204,10 @@ abstract class Vm {
     suspend fun refresh(id: String) {
         try {
             val n = store.refresh(id)
-            val how = if (store.lastOther) "ساب از راه وی‌پی‌ان به‌روز شد" else "ساب به‌روز شد"
-            toast(if (n > 0) "$how؛ $n تونل وایرگارد به تب وایرگارد اضافه شد" else how)
+            val how = if (store.lastOther) tl("ساب از راه وی‌پی‌ان به‌روز شد", "Sub updated through VPN") else tl("ساب به‌روز شد", "Sub updated")
+            toast(if (n > 0) tl("$how؛ $n تونل وایرگارد به تب وایرگارد اضافه شد", "$how; $n WireGuard tunnels added to the WireGuard tab") else how)
         } catch (e: Exception) {
-            toast(e.message ?: "ساب دریافت نشد")
+            toast(e.message ?: tl("ساب دریافت نشد", "Couldn't fetch sub"))
         }
     }
 
@@ -229,7 +230,7 @@ abstract class Vm {
 
     fun pingRibbon(ribbonId: String, vpn: Boolean = false) {
         val r = store.state.value.ribbons.firstOrNull { it.id == ribbonId } ?: return
-        if (r.configs.isEmpty()) { toast("این ریبون کانفیگی ندارد"); return }
+        if (r.configs.isEmpty()) { toast(tl("این ریبون کانفیگی ندارد", "This sub has no configs")); return }
         r.configs.forEach { pings[it.id] = TESTING; pingTab[it.id] = if (vpn) 1 else 0 }
         if (vpn) launch { beforePing() }
         if (!vpn) {
@@ -404,7 +405,7 @@ abstract class Vm {
                 switchVpn(cur); waitVpnOn(cur); continue
             }
             store.selectVpn(c.id)
-            toast("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)")
+            toast(tl("پینگ خودکار: رفتن به «${c.name}» (${cand.ms} ms)", "Auto ping: switching to “${c.name}” (${cand.ms} ms)"))
             return
         }
     }

@@ -1,5 +1,6 @@
 package app.xo.ui
 
+import app.xo.data.tl
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import java.awt.FileDialog
@@ -13,7 +14,7 @@ import java.io.File
 @Composable
 fun rememberPicker(image: Boolean, onPicked: (ByteArray, String) -> Unit): () -> Unit = remember(image) {
     {
-        val d = FileDialog(null as Frame?, if (image) "تصویر کد QR" else "فایل کانفیگ", FileDialog.LOAD)
+        val d = FileDialog(null as Frame?, if (image) tl("تصویر کد QR", "QR code image") else tl("فایل کانفیگ", "Config file"), FileDialog.LOAD)
         if (image) d.setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".bmp") || it.endsWith(".gif") } }
         d.isVisible = true
         val f = d.file?.let { File(d.directory, it) }

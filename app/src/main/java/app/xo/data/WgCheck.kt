@@ -13,11 +13,11 @@ object WgCheck {
         fun warning(): String? {
             if (ok) return null
             val parts = buildList {
-                if (!v4) add("همه‌ی ترافیک IPv4 از تونل نمی‌رود")
-                if (!v6) add("ترافیک IPv6 بیرون از تونل می‌رود")
-                if (!dns) add("DNS تونل تعیین نشده و DNS شبکه استفاده می‌شود")
+                if (!v4) add(tl("همه‌ی ترافیک IPv4 از تونل نمی‌رود", "Not all IPv4 traffic goes through the tunnel"))
+                if (!v6) add(tl("ترافیک IPv6 بیرون از تونل می‌رود", "IPv6 traffic goes outside the tunnel"))
+                if (!dns) add(tl("DNS تونل تعیین نشده و DNS شبکه استفاده می‌شود", "Tunnel DNS not set; the network DNS is used"))
             }
-            return "نشت ممکن: " + parts.joinToString("، ")
+            return tl("نشت ممکن: ", "Possible leak: ") + parts.joinToString(tl("، ", ", "))
         }
     }
 

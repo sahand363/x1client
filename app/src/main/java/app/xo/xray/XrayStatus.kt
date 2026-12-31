@@ -1,5 +1,6 @@
 package app.xo.xray
 
+import app.xo.data.tl
 import org.json.JSONObject
 
 /** What the VPN tab's Xray service is doing. Lives in the ":vpn" process; the UI gets copies of it (0.4.5). */
@@ -45,6 +46,6 @@ data class XrayStatus(
         fun afterProcessDeath(cur: XrayStatus): XrayStatus =
             if (cur.active) XrayStatus(iranDirect = cur.iranDirect, note = PROCESS_DIED, lockdown = cur.lockdown) else cur
 
-        const val PROCESS_DIED = "VPN ناگهان قطع شد (موتور Xray بسته شد). دوباره وصل شوید."
+        val PROCESS_DIED: String get() = tl("VPN ناگهان قطع شد (موتور Xray بسته شد). دوباره وصل شوید.", "VPN disconnected suddenly (the Xray engine stopped). Reconnect.")
     }
 }

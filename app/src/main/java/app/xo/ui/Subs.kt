@@ -145,7 +145,7 @@ fun SubsArea(vm: Vm, vpn: Boolean, selected: String, onSelect: (Cfg) -> Unit, mo
                 DropdownMenuItem({ Text(tl("حذف ساب", "Delete sub"), color = Xo.Bad) }, { tabMenu = -1; vm.ribbonDlg = r.id to RibbonDlg.DELETE })
             }
         }
-        ribbons.getOrNull(pager.currentPage)?.let { RibbonInfo(vm, it, vpn) }
+        ribbons.getOrNull(pager.currentPage)?.let { RibbonInfo(vm, it, vpn, ribbons) }
         HorizontalPager(
             pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1,
             key = { p -> ribbons.getOrNull(p)?.id ?: "p$p" },
@@ -237,28 +237,29 @@ private fun EqualOrNatural(availablePx: Int, content: @Composable () -> Unit) {
 
 /** The sub in front: its traffic and days left, and a warning or two. */
 @Composable
-private fun RibbonInfo(vm: Vm, r: Ribbon, vpn: Boolean) {
+private fun RibbonInfo(vm: Vm, r: Ribbon, vpn: Boolean, all: List<Ribbon>) {
     val a = LocalAccent.current.color
     val st by vm.store.state.collectAsState()
     val wgN = st.tunnels.count { it.ribbon == r.id }
     val http = r.sub.startsWith("http://", ignoreCase = true)
     val unblock = !vpn && r.entries.isNotEmpty()
-    if (!r.usage.known && !http && !unblock && wgN == 0) return
+    // 0.6.1: the strip has the same shape for every sub in the tabs (empty where this one has
+    // nothing), so the config list starts at the same height whichever sub is in front
+    val anyUsage = all.any { it.usage.known }
+    val anyTop = all.any { x -> x.sub.startsWith("http://", ignoreCase = true) || (!vpn && x.entries.isNotEmpty()) || st.tunnels.any { it.ribbon == x.id } }
+    if (!anyUsage && !anyTop) return
+    val top: @Composable () -> Unit = {
+        if (unblock) { Chip(tl("تحریم‌شکن", "Unblocker")); Spacer(Modifier.width(6.dp)) }
+        // 0.4.9 (issue #1, finding 6): the sub's body (every config's credentials) travels in clear
+        if (http) { Chip(tl("ساب بدون رمزنگاری", "Unencrypted sub"), Xo.Bad); Spacer(Modifier.width(6.dp)) }
+        if (wgN > 0) Text(
+            tl("$wgN تونل وایرگارد ←", "$wgN WireGuard tunnels →"), color = Xo.Violet, fontSize = 12.sp,
+            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { vm.tab = 2 }.padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+    }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
-        if (http || unblock || wgN > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (unblock) { Chip(tl("تحریم‌شکن", "Unblocker")); Spacer(Modifier.width(6.dp)) }
-            // 0.4.9 (issue #1, finding 6): the sub's body (every config's credentials) travels in clear
-            if (http) { Chip(tl("ساب بدون رمزنگاری", "Unencrypted sub"), Xo.Bad); Spacer(Modifier.width(6.dp)) }
-            Spacer(Modifier.weight(1f))
-            if (wgN > 0) Text(
-                tl("$wgN تونل وایرگارد ←", "$wgN WireGuard tunnels →"), color = Xo.Violet, fontSize = 12.sp,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { vm.tab = 2 }.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-        if (r.usage.known) {
-            if (http || unblock || wgN > 0) Gap(4)
-            UsageStrip(r.usage, a, chart = vm.usageChart)
-        }
+        if (anyUsage) UsageStrip(r.usage.takeIf { it.known }, a, chart = vm.usageChart, trailing = top)
+        else Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.weight(1f)); top() }
     }
 }
 

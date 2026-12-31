@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
                     Cfg("c1", tl("آلمان ۱", "Germany 1"), "VLESS", "203.0.113.5", 443, "k", v1),
                     Cfg("c2", "Iran-entry", "VLESS", "198.51.100.7", 443, "k", v1.replace("203.0.113.5", "198.51.100.7")),
                     Cfg("c3", "tuic test", "TUIC", "198.51.100.9", 443, "k", "tuic://u:p@198.51.100.9:443#t"),
-                ), entries = listOf("198.51.100.7"), hours = 24),
+                ), entries = listOf("198.51.100.7"), hours = 24, usage = previewUsage()),
                 Ribbon("r2", "Personal", "", listOf(
                     Cfg("c4", "🇳🇱 Amsterdam", "VLESS · ws · tls", "nl.example.net", 443, "k", v1),
                     Cfg("c5", "🇫🇮 Helsinki", "Trojan · tls", "fi.example.net", 8443, "k", v1),
@@ -61,4 +61,16 @@ fun main(args: Array<String>) {
     }
     println("preview written to $out")
     kotlin.system.exitProcess(0)
+}
+
+/** Sample traffic for the preview: a week of readings, about 1 to 5 GB a day. */
+private fun previewUsage(): app.xo.data.Usage {
+    val g = 1L shl 30
+    val today = app.xo.data.Usage.today()
+    var up = 2 * g; var down = 10 * g
+    val days = (6 downTo 0).map { k ->
+        up += (listOf(3, 6, 2, 8, 5, 4, 3)[k] * g) / 10; down += listOf(2, 5, 3, 4, 2, 3, 1)[k] * g
+        app.xo.data.Usage.Day(today - k, up, down, up0 = if (k == 6) 2 * g else up, down0 = if (k == 6) 10 * g else down)
+    }
+    return app.xo.data.Usage(up, down, 250 * g, 0, System.currentTimeMillis(), days)
 }

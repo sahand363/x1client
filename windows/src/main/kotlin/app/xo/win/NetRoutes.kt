@@ -79,8 +79,11 @@ object NetRoutes {
         return Snapshot(ifs, routes)
     }
 
+    /** 0.6.3: an adapter on an internet route that is itself a tunnel (PolNet, WireGuard, another VPN): sing-box's strict route stays off over it. */
+    fun isVirtual(i: Iface) = Regex("wintun|wireguard|tap-|tap |\\btun\\b|vpn|polnet|pdanet", RegexOption.IGNORE_CASE).containsMatchIn("${i.desc} ${i.alias}")
+
     /** X1's own adapter (its name, or an address in its /30). */
-    fun isOurTun(i: Iface) = i.alias.equals(XrayConfig.TUN_NAME, true) || i.addrs.any { it.startsWith("172.19.0.") && inPrefix(it, XrayConfig.TUN_NET4) }
+    fun isOurTun(i: Iface) = i.alias.equals(XrayConfig.TUN_NAME, true) || TunFront.isOurName(i.alias) || i.addrs.any { it.startsWith("172.19.0.") && inPrefix(it, XrayConfig.TUN_NET4) }
 
     /** Why [i] cannot carry Xray's traffic, or null when it can. */
     fun unfit(i: Iface): String? = when {

@@ -25,6 +25,8 @@ object XrayConfig {
     const val DNS_OUT = "dns-out"
     const val TUN_IN = "tun"
     const val SOCKS_IN = "socks-in"
+    /** 0.6.3: sing-box front (TunFront): programs split off the VPN come in here and go direct */
+    const val TUN_DIRECT_IN = "tun-direct"
 
     /** Schemes the VPN tab can run. */
     fun supported(link: String): Boolean = link.substringBefore("://").lowercase() in
@@ -616,6 +618,14 @@ object XrayConfig {
         val serverNames: List<String> = emptyList(),
         /** 0.2.8: split tunnel by app (Xray's `process` rule) */
         val split: app.xo.data.Split = app.xo.data.Split(),
+        /**
+         * 0.6.3: > 0 = the adapter is sing-box's ([app.xo.win.TunFront], as MasirVPN does):
+         * Xray has no TUN, it gets the adapter's connections on this local SOCKS port (tag [TUN_IN])
+         * and the split-off programs' on [frontDirectPort] (tag [TUN_DIRECT_IN]); its own sockets are
+         * bound to [outIface] per outbound. 0 = Xray's own TUN (before 0.6.3).
+         */
+        val frontPort: Int = 0,
+        val frontDirectPort: Int = 0,
     )
 
     fun full(proxy: JSONObject, iranDirect: Boolean, socksPort: Int, mtu: Int = 1500, geo: Boolean = true, wfp: Boolean = true): String =
@@ -678,7 +688,17 @@ object XrayConfig {
         // X1's own kill switch (guard) already blocks everything outside the TUN; Xray's "allexceptlan" on top of it
         // stopped TCP through the TUN on the user's PC (0.1.3), so Xray keeps only its DNS/misconfig filters.
         val leaks = WFP_BLOCK
+        val front = o.frontPort > 0
         val inbounds = JSONArray()
+        if (front) {
+            // sing-box hands over every connection with its domain (fake-IP mapped back), TCP and UDP
+            inbounds.put(JSONObject().put("tag", TUN_IN).put("listen", "127.0.0.1").put("port", o.frontPort).put("protocol", "socks")
+                .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1").put("userLevel", 8))
+                .put("sniffing", sniff))
+            if (o.frontDirectPort > 0) inbounds.put(JSONObject().put("tag", TUN_DIRECT_IN).put("listen", "127.0.0.1").put("port", o.frontDirectPort).put("protocol", "socks")
+                .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1").put("userLevel", 8))
+                .put("sniffing", sniff))
+        } else inbounds
             .put(JSONObject().put("tag", TUN_IN).put("protocol", "tun")
                 .put("settings", JSONObject().put("name", TUN_NAME).put("mtu", o.mtu).put("userLevel", 8)
                     .put("gateway", JSONArray(listOf(TUN_GATEWAY4, TUN_GATEWAY6)))
@@ -687,15 +707,17 @@ object XrayConfig {
                     .put("autoOutboundsInterface", o.outIface.ifBlank { "auto" })
                     .apply { if (o.wfp) put("autoSystemWfpBlockLeak", JSONArray(leaks)) })
                 .put("sniffing", sniff))
+        inbounds
             .put(JSONObject().put("tag", SOCKS_IN).put("listen", "127.0.0.1").put("port", o.socksPort).put("protocol", "socks")
                 .put("settings", JSONObject().put("auth", "noauth").put("udp", false).put("userLevel", 8))
                 .put("sniffing", sniff))
         // proxy must stay first: it is the default for everything no rule takes
         val outbounds = JSONArray()
-            .put(resolvedByXray(proxy).put("tag", PROXY))
+            .put(resolvedByXray(proxy).put("tag", PROXY).let { if (front) boundTo(it, o.outIface) else it })
             // a domain sent direct is resolved by Xray's DNS (so by the Iranian resolver for .ir)
             .put(JSONObject().put("tag", DIRECT).put("protocol", "freedom")
-                .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("domainStrategy", "UseIPv4"))))
+                .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("domainStrategy", "UseIPv4")))
+                .let { if (front) boundTo(it, o.outIface) else it })
             .put(JSONObject().put("tag", BLOCK).put("protocol", "blackhole"))
             .put(JSONObject().put("tag", DNS_OUT).put("protocol", "dns"))
 
@@ -747,8 +769,10 @@ object XrayConfig {
         // foreign names are never asked outside the tunnel; Iranian ones are asked locally
         rules.put(JSONObject().put("inboundTag", JSONArray().put(DNS_TAG_REMOTE)).put("outboundTag", PROXY))
         if (irDnsDomains.isNotEmpty()) rules.put(JSONObject().put("inboundTag", JSONArray().put(DNS_TAG_IR)).put("outboundTag", DIRECT))
+        // 0.6.3: with the sing-box front the split is decided there (by process) and arrives on its own port
+        if (front && o.frontDirectPort > 0) rules.put(JSONObject().put("inboundTag", JSONArray().put(TUN_DIRECT_IN)).put("outboundTag", DIRECT))
         // 0.2.8: split tunnel. EXCEPT: these programs go direct, before anything else decides.
-        val splitApps = if (o.split.active) o.split.apps.map { app.xo.data.Split.winProcess(it) }.filter { it.isNotEmpty() } else emptyList()
+        val splitApps = if (o.split.active && !front) o.split.apps.map { app.xo.data.Split.winProcess(it) }.filter { it.isNotEmpty() } else emptyList()
         if (splitApps.isNotEmpty() && o.split.mode == app.xo.data.Split.Mode.EXCEPT)
             rules.put(JSONObject().put("inboundTag", JSONArray().put(TUN_IN)).put("process", JSONArray(splitApps)).put("outboundTag", DIRECT))
         if (vpnDomains.isNotEmpty()) rules.put(JSONObject().put("domain", JSONArray(vpnDomains)).put("outboundTag", PROXY))
@@ -793,8 +817,8 @@ object XrayConfig {
     }
 
     /** A config file for `xray api ado`: just this outbound, tagged "proxy" (resolved by Xray's DNS, like in [full]). */
-    fun outboundFile(proxy: JSONObject): String =
-        JSONObject().put("outbounds", JSONArray().put(resolvedByXray(proxy).put("tag", PROXY))).toString(2)
+    fun outboundFile(proxy: JSONObject, iface: String = ""): String =
+        JSONObject().put("outbounds", JSONArray().put(boundTo(resolvedByXray(proxy).put("tag", PROXY), iface))).toString(2)
 
     // ---------------------------------------------------------------- server address
 

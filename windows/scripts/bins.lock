@@ -6,3 +6,6 @@ XRAY_ZIP_SHA256=1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d
 # WireGuard for Windows (official signed MSI): wireguard.exe (tunnel service, WireGuardNT built in) and wg.exe.
 WIREGUARD_VERSION=1.1.1
 WIREGUARD_MSI_SHA256=7bfed60ad61b785c914b38b61555a975488e1d3ec472dbfb2fcdf498fca75242
+# sing-box (SagerNet, GPLv3+), only for the TUN adapter in front of Xray (0.6.3, as MasirVPN): shipped as x1-tun.exe.
+SINGBOX_VERSION=1.14.12
+SINGBOX_ZIP_SHA256=9ac21f14aa2b5e7c9f93109959403fcdbce16932af774e134c34f0ee0da89a47

@@ -226,7 +226,11 @@ object XrayWin {
         // the way out, from the routing table (X1's TUN left out), before the old Xray goes
         val (choice, _) = pickIface(session?.outIface ?: status.value.outIface)
         Timeline.add(tl("خروجی: ", "Outbound: ") + lastIfaceWhy)
+        TunFront.stop()
         killProc()
+        // 0.6.3: sing-box runs the adapter, Xray sits behind it on SOCKS (as MasirVPN); Xray's own TUN only without x1-tun.exe
+        val front = TunFront.available() && Paths.isWindows
+        val overVpn = choice?.iface?.let { NetRoutes.isVirtual(it) } == true
         var geo = geoReady()
         var wfp = true
         val ov = try { XrayConfig.Overrides.of(req.alwaysVpn, req.alwaysDirect) } catch (_: Exception) { XrayConfig.Overrides() }
@@ -234,10 +238,13 @@ object XrayWin {
         // learning: Xray's DNS answers go to a log the app reads (only with the Iranian routing and the geo files)
         val irSet = if (req.learnIr && req.iranDirect && geo) GeoIp.load(Paths.binFile("geoip.dat"))?.takeIf { it.size > 0 } else null
         val log = if (irSet != null) dnsLogFile.also { it.delete() } else null
+        val frontPort = if (front) freePort() else 0
+        val frontDirectPort = if (front) freePort() else 0
         fun opts(port: Int, api: Int) = XrayConfig.Options(iranDirect = req.iranDirect, socksPort = port, geo = geo, wfp = wfp,
             killSwitch = req.killSwitch, blockQuic = req.blockQuic, apiPort = api, outIface = choice?.alias.orEmpty(),
             overrides = ov, localDns = localDns, learned = if (geo) req.learned else emptyList(),
-            accessLog = if (geo) log?.absolutePath else null, serverNames = req.serverNames, split = req.split)
+            accessLog = if (geo) log?.absolutePath else null, serverNames = req.serverNames, split = req.split,
+            frontPort = if (front) frontPort else 0, frontDirectPort = if (front) frontDirectPort else 0)
         var port = freePort(); var api = freePort()
         var err = launch(XrayConfig.full(out, opts(port, api)), port, my)
         if (err != null && wfp && XrayConfig.isWfpError(err)) {
@@ -250,6 +257,21 @@ object XrayWin {
         }
         if (my != gen) { killProc(); return }
         if (err != null) throw Exception(err)
+        if (front) {
+            val ips = (listOf(XrayConfig.serverAddress(out)) + req.serverNames).filter { XrayConfig.isIpLiteral(it) }
+            val fo = TunFront.Options(socksPort = frontPort, directPort = frontDirectPort, outIface = choice?.alias.orEmpty(),
+                overVpn = overVpn, excludeIps = ips, split = req.split)
+            TunFront.onExit = { why ->
+                Timeline.add(tl("آداپتور sing-box بسته شد: $why", "sing-box adapter stopped: $why"))
+                killProcQuiet()
+                autoReconnect(tl("آداپتور VPN بسته شد: $why", "VPN adapter stopped: $why"))
+            }
+            val terr = TunFront.start(fo) { my == gen }
+            if (my != gen) { TunFront.stop(); killProc(); return }
+            if (terr != null) { killProc(); throw Exception(tl("آداپتور VPN (sing-box) بالا نیامد: ", "VPN adapter (sing-box) didn't start: ") + terr) }
+            Timeline.add(tl("آداپتور: sing-box (${TunFront.adapterName()})، خروجی ${choice?.alias ?: "auto"}${if (overVpn) "، روی VPN دیگر: strict route خاموش" else ""}",
+                "Adapter: sing-box (${TunFront.adapterName()}), way out ${choice?.alias ?: "auto"}${if (overVpn) ", over another VPN: strict route off" else ""}"))
+        }
         if (!geo && req.iranDirect) note = NO_GEO
         val o = opts(port, api)
         val ctx = if (irSet != null && o.accessLog != null) LearnedIr.Ctx(XrayConfig.REMOTE_DNS.toSet(), localDns.toSet(), irSet, ov) else null
@@ -268,8 +290,9 @@ object XrayWin {
         Timeline.add(tl("جابه‌جایی درجا: ${s.req.name} ← ${req.name}", "Seamless switch: ${s.req.name} → ${req.name}"))
         // the server name stays a name: the running Xray's DNS has it among serverNames (mode() checked)
         val out = JSONObject(req.outbound)
-        val newFile = File(Paths.data, "xray-out-new.json").apply { writeText(XrayConfig.outboundFile(out)) }
-        val oldFile = File(Paths.data, "xray-out-old.json").apply { writeText(XrayConfig.outboundFile(s.out)) }
+        val bind = if (s.opts.frontPort > 0) s.outIface else ""
+        val newFile = File(Paths.data, "xray-out-new.json").apply { writeText(XrayConfig.outboundFile(out, bind)) }
+        val oldFile = File(Paths.data, "xray-out-old.json").apply { writeText(XrayConfig.outboundFile(s.out, bind)) }
         try {
             val server = "--server=127.0.0.1:${s.apiPort}"
             val rm = Shell.run(listOf(exe.absolutePath, "api", "rmo", server, XrayConfig.PROXY), 10_000, Paths.bin)
@@ -301,6 +324,7 @@ object XrayWin {
     private fun failed(req: VpnRequest, why: String, keepBlocked: Boolean) {
         stopHealth()
         drain()
+        TunFront.stop()
         killProc()
         session = null
         try { dnsLogFile.delete() } catch (_: Exception) {}
@@ -400,6 +424,7 @@ object XrayWin {
         health = sc
         sc.launch {
             var misses = 0
+            var tunGone = 0
             var net = NetWatch.signature()
             var last = System.currentTimeMillis()
             var tick = 0
@@ -416,10 +441,29 @@ object XrayWin {
                 val s = session ?: break
                 if (tick % 4 == 0) drain()
                 if (proc?.isAlive != true || status.value.starting) continue
+                if (s.opts.frontPort > 0 && !TunFront.running()) continue // its exit handler reconnects
                 // the way out: on a network change, after sleep, and once a minute anyway (another TUN can come and go
                 // without the addresses changing)
-                if (changed || woke || tick % 4 == 0) {
-                    val (c, _) = pickIface(s.outIface)
+                if (changed || woke || tick % 4 == 0 || tunGone > 0) {
+                    val (c, snap) = pickIface(s.outIface)
+                    // 0.6.2: another program (PolNet rebuilding its own Wintun tunnel, a VPN app's cleanup) can take
+                    // X1's adapter or its routes away while xray.exe keeps running: apps then leave by the other
+                    // adapter and the VPN only looks on. Twice in a row (15 s apart): build the TUN again.
+                    if (snap != null) {
+                        if (tunIntact(snap, s.opts.frontPort > 0)) tunGone = 0 else tunGone++
+                        if (tunGone >= 2) {
+                            tunGone = 0
+                            val who = s.outIface.takeIf { it.isNotEmpty() }?.let { " ($it?)" } ?: ""
+                            Timeline.add(tl("آداپتور یا مسیرهای X1 را برنامه‌ی دیگری برداشت$who؛ TUN از نو ساخته می‌شود", "Another program removed X1's adapter or routes$who; rebuilding the TUN"))
+                            if (System.currentTimeMillis() - lastTunFix > 2 * 60_000) {
+                                lastTunFix = System.currentTimeMillis()
+                                TunFront.stop()
+                                killProcQuiet()
+                                autoReconnect(tl("آداپتور X1 برداشته شد", "X1 adapter was removed"), counts = false)
+                                break
+                            } else status.update { it.copy(note = tl("برنامه‌ی دیگری مدام آداپتور X1 را برمی‌دارد${who}؛ آن را ببندید یا از تونل X1 بیرون بگذارید.", "Another program keeps removing X1's adapter$who; close it or keep it out of X1's tunnel.")) }
+                        }
+                    }
                     if (c != null && c.alias != s.outIface) {
                         Timeline.add(tl("خروجی عوض شد: ${s.outIface.ifEmpty { "auto" }} ← ${c.why}", "Outbound changed: ${s.outIface.ifEmpty { "auto" }} → ${c.why}"))
                         killProcQuiet()
@@ -452,6 +496,20 @@ object XrayWin {
         }
     }
 
+    @Volatile private var lastTunFix = 0L
+
+    /** 0.6.2: X1's adapter is listed and still carries its 0.0.0.0/1 and 128.0.0.0/1 routes. */
+    internal fun tunIntact(snap: NetRoutes.Snapshot, front: Boolean = false): Boolean {
+        if (front) {
+            // 0.6.3: sing-box's adapter; its routes are its own business (it adds a default route, not always the /1 halves)
+            val tun = snap.ifaces.values.firstOrNull { TunFront.isOurName(it.alias) } ?: return false
+            return snap.routes.any { it.ifIndex == tun.index && it.bits <= 1 }
+        }
+        val tun = snap.ifaces.values.firstOrNull { it.alias.equals(XrayConfig.TUN_NAME, ignoreCase = true) } ?: return false
+        val mine = snap.routes.filter { it.ifIndex == tun.index }.map { it.prefix }.toSet()
+        return "0.0.0.0/1" in mine && "128.0.0.0/1" in mine
+    }
+
     private fun stopHealth() { health?.cancel(); health = null }
 
     /** Turns the VPN off (and the kill switch with it). Blocking (Xray gets a few seconds to remove its routes): call off the UI thread. */
@@ -461,6 +519,7 @@ object XrayWin {
         stopHealth()
         synchronized(opLock) {
             drain()
+            TunFront.stop()
             killProc()
             session = null
             avoid = emptySet()
@@ -550,6 +609,7 @@ object XrayWin {
 
     /** At start-up: an xray.exe of ours left running by a crash (the VPN would stay on with no window) is stopped. */
     fun cleanupStale() {
+        TunFront.cleanupStale()
         val f = pidFile
         if (!f.exists()) return
         try {

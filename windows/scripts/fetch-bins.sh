@@ -22,6 +22,11 @@ rm -rf "$TMP/xray" && mkdir -p "$TMP/xray" && unzip -q -o "$XZ" -d "$TMP/xray"
 cp "$TMP/xray/"{xray.exe,wintun.dll,geoip.dat,geosite.dat} "$OUT/"
 cp "$TMP/xray/LICENSE" "$OUT/LICENSE-Xray.txt"; cp "$TMP/xray/LICENSE-Wintun" "$OUT/LICENSE-Wintun.txt"
 
+SZ=$(pinned "https://github.com/SagerNet/sing-box/releases/download/v$SINGBOX_VERSION/sing-box-$SINGBOX_VERSION-windows-amd64.zip" "sing-box-$SINGBOX_VERSION.zip" "$SINGBOX_ZIP_SHA256" | tail -1)
+rm -rf "$TMP/sb" && mkdir -p "$TMP/sb" && unzip -q -o "$SZ" -d "$TMP/sb"
+cp "$TMP/sb/sing-box-$SINGBOX_VERSION-windows-amd64/sing-box.exe" "$OUT/x1-tun.exe"
+cp "$TMP/sb/sing-box-$SINGBOX_VERSION-windows-amd64/LICENSE" "$OUT/LICENSE-sing-box.txt"
+
 WM=$(pinned "https://download.wireguard.com/windows-client/wireguard-amd64-$WIREGUARD_VERSION.msi" "wireguard-amd64-$WIREGUARD_VERSION.msi" "$WIREGUARD_MSI_SHA256" | tail -1)
 rm -rf "$TMP/wg" && mkdir -p "$TMP/wg"
 if command -v msiextract >/dev/null; then
@@ -40,5 +45,5 @@ for f in wireguard.exe wg.exe; do
   [ -n "$src" ] || { echo "$f not found in the WireGuard MSI"; exit 1; }
   cp "$src" "$OUT/$f"
 done
-printf 'Xray-core %s\r\nWireGuard for Windows %s\r\n' "$XRAY_VERSION" "$WIREGUARD_VERSION" > "$OUT/VERSIONS.txt"
+printf 'Xray-core %s\r\nsing-box %s (x1-tun.exe)\r\nWireGuard for Windows %s\r\n' "$XRAY_VERSION" "$SINGBOX_VERSION" "$WIREGUARD_VERSION" > "$OUT/VERSIONS.txt"
 ls -la "$OUT"

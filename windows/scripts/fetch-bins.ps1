@@ -30,6 +30,15 @@ foreach ($f in 'xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat') { Copy-Item
 Copy-Item (Join-Path $xd 'LICENSE') (Join-Path $out 'LICENSE-Xray.txt') -Force
 Copy-Item (Join-Path $xd 'LICENSE-Wintun') (Join-Path $out 'LICENSE-Wintun.txt') -Force
 
+# sing-box: runs only X1's TUN adapter (Xray stays the core behind it), shipped as x1-tun.exe
+$sz = Get-Pinned "https://github.com/SagerNet/sing-box/releases/download/v$($lock.SINGBOX_VERSION)/sing-box-$($lock.SINGBOX_VERSION)-windows-amd64.zip" "sing-box-$($lock.SINGBOX_VERSION).zip" $lock.SINGBOX_ZIP_SHA256
+$sd = Join-Path $tmp 'sb'
+if (Test-Path $sd) { Remove-Item -Recurse -Force $sd }
+Expand-Archive -Path $sz -DestinationPath $sd
+$sbd = Join-Path $sd "sing-box-$($lock.SINGBOX_VERSION)-windows-amd64"
+Copy-Item (Join-Path $sbd 'sing-box.exe') (Join-Path $out 'x1-tun.exe') -Force
+Copy-Item (Join-Path $sbd 'LICENSE') (Join-Path $out 'LICENSE-sing-box.txt') -Force
+
 # WireGuard for Windows: an administrative install of the MSI just unpacks its files
 $wm = Get-Pinned "https://download.wireguard.com/windows-client/wireguard-amd64-$($lock.WIREGUARD_VERSION).msi" "wireguard-amd64-$($lock.WIREGUARD_VERSION).msi" $lock.WIREGUARD_MSI_SHA256
 $wd = Join-Path $tmp 'wg'
@@ -43,5 +52,5 @@ foreach ($f in 'wireguard.exe', 'wg.exe') {
   if ($sig.Status -ne 'Valid') { throw "$f signature: $($sig.Status)" }
   Copy-Item $src.FullName $out -Force
 }
-Set-Content -Path (Join-Path $out 'VERSIONS.txt') -Value "Xray-core $($lock.XRAY_VERSION)`r`nWireGuard for Windows $($lock.WIREGUARD_VERSION)"
+Set-Content -Path (Join-Path $out 'VERSIONS.txt') -Value "Xray-core $($lock.XRAY_VERSION)`r`nsing-box $($lock.SINGBOX_VERSION) (x1-tun.exe)`r`nWireGuard for Windows $($lock.WIREGUARD_VERSION)"
 Get-ChildItem $out | Format-Table Name, Length

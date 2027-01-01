@@ -46,7 +46,10 @@ jobs:
           XO_KEY_ALIAS: ${{ secrets.XO_KEY_ALIAS }}
           XO_KEY_PASSWORD: ${{ secrets.XO_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon testDebugUnitTest assembleRelease
+          # 0.6.0: on a tag, the app's version is the tag's (v0.6.1 -> 0.6.1)
+          VER=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="-Px1.version=${GITHUB_REF_NAME#v}"; fi
+          gradle --no-daemon $VER testDebugUnitTest assembleRelease
           mkdir -p out
           V="${GITHUB_REF_NAME//\//-}"
           cp app/build/outputs/apk/release/app-release.apk "out/X1-$V.apk"

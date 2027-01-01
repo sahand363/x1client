@@ -342,7 +342,9 @@ class Vm(val store: Store, private val scope: CoroutineScope) {
         // Real-delay measurement can fail for XHTTP/Hysteria2 even when the
         // config connects; fall back to the server-reply ping instead of
         // showing no ping for a working config.
-        return if (ms == Int.MIN_VALUE || ms == Pinger.FAIL) Pinger.one(Pinger.target(c)) else ms
+        // 0.6.1: only for those two (and links Xray cannot run): a config of another kind whose real
+        // delay failed does not work, and a server ping would dress it up as a good number.
+        return if (ms == Int.MIN_VALUE || (ms == Pinger.FAIL && Pinger.realDelayShaky(c.raw))) Pinger.one(Pinger.target(c)) else ms
     }
 
     /** 0.2.0: saves the auto-ping interval (0 = off). */

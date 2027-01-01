@@ -99,13 +99,44 @@ object Pinger {
             val hello = if (t.mode == Mode.TLS) clientHello(t.sni)
             else "HEAD / HTTP/1.1\r\nHost: ${t.sni}\r\nConnection: close\r\n\r\n".toByteArray()
             s.getOutputStream().apply { write(hello); flush() }
-            s.getInputStream().read() // first byte back, or -1 when the server hangs up
-            ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1)
+            val buf = ByteArray(1024)
+            val n = s.getInputStream().read(buf) // the first bytes back, or -1 when the server hangs up
+            val ms = ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1)
+            if (realAnswer(t.mode, buf, n)) ms else FAIL
         }
     } catch (_: Exception) {
         FAIL
     }
 
+
+    /**
+     * 0.6.1: only a real server's answer counts. Iranian networks answer some
+     * connections themselves, from a box a few ms away: the filter page for a
+     * plain HTTP Host (a redirect to 10.10.34.x / peyvandha), or a reset or
+     * hang-up for a TLS name. Those showed as a 20 ms ping for a config that
+     * does not work. A TLS server answers with a handshake or alert record
+     * (0x16 / 0x15); a plain server with HTTP, or by hanging up (Xray's ws/xhttp
+     * inbound closes a stray request silently), but never with the filter page.
+     */
+    /** 0.6.1: configs whose real delay can fail while they work (Hysteria2/TUIC, XHTTP): these may fall back to the server ping. */
+    fun realDelayShaky(raw: String): Boolean {
+        val scheme = raw.substringBefore("://").lowercase()
+        if (scheme in setOf("hysteria2", "hy2", "tuic")) return true
+        val q = raw.substringAfter('?', "").substringBefore('#').lowercase()
+        return q.split('&').any { it == "type=xhttp" || it == "type=splithttp" } || (scheme == "vmess" && "xhttp" in (Links.b64(raw.substringAfter("://").substringBefore('#')) ?: ""))
+    }
+
+    fun realAnswer(mode: Mode, buf: ByteArray, n: Int): Boolean {
+        if (mode == Mode.TLS) return n > 0 && (buf[0].toInt() == 0x16 || buf[0].toInt() == 0x15)
+        if (n <= 0) return true
+        val head = String(buf, 0, n, Charsets.ISO_8859_1).lowercase()
+        return FILTER_MARKS.none { it in head }
+    }
+    private val FILTER_MARKS = listOf("10.10.34.34", "10.10.34.35", "10.10.34.36", "peyvandha", "internet.ir/403")
+
+    /** 0.6.1: a QUIC Version Negotiation packet (long header, version 0), not just any UDP reply. */
+    fun quicAnswer(buf: ByteArray, n: Int): Boolean =
+        n >= 5 && (buf[0].toInt() and 0x80) != 0 && buf[1].toInt() == 0 && buf[2].toInt() == 0 && buf[3].toInt() == 0 && buf[4].toInt() == 0
 
     /**
      * UDP configs (Hysteria2/TUIC are QUIC): a QUIC long-header packet with a
@@ -131,7 +162,8 @@ object Pinger {
             val buf = ByteArray(2048)
             val resp = java.net.DatagramPacket(buf, buf.size)
             s.receive(resp)
-            if (resp.length > 0) ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1) else FAIL
+            val ms = ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1)
+            if (quicAnswer(buf, resp.length)) ms else FAIL
         }
     } catch (_: Exception) {
         FAIL

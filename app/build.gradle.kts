@@ -7,7 +7,7 @@ plugins {
 // 0.6.0: the version comes from the release tag (CI passes -Px1.version=<tag without "v">),
 // so a tag and the version the app shows can never disagree again (tag v0.5.8 was built as 0.5.7).
 // versionCode grows with it: 0.6.0 -> 600, 0.6.1 -> 601, 1.2.3 -> 10203 (old builds were 1..23).
-val x1Version = (findProperty("x1.version") as String?)?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: "0.6.3"
+val x1Version = (findProperty("x1.version") as String?)?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: "0.6.4"
 val x1Code = x1Version.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
 android {

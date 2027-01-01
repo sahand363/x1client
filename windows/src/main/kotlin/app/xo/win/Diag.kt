@@ -63,6 +63,11 @@ object Diag {
         section("Xray log (last lines, loglevel warning, no access log)")
         b.append(XrayWin.log().lines().takeLast(150).joinToString("\n").ifBlank { "(empty)" }).append('\n')
 
+        section("VPN adapter (sing-box, x1-tun.exe)")
+        b.append("present=${TunFront.available()} running=${TunFront.running()} adapter=${TunFront.adapterName()}\n")
+        b.append(TunFront.log().lines().takeLast(120).joinToString("\n").ifBlank { "(no output)" }).append('\n')
+        b.append(safe { if (TunFront.cfgFile.exists()) TunFront.cfgFile.readText() else "(no tun-run.json)" }).append('\n')
+
         section("Xray config (secrets hidden)")
         b.append(safe { if (XrayWin.runConfig.exists()) XrayConfig.redact(XrayWin.runConfig.readText()) else "(none)" }).append('\n')
 

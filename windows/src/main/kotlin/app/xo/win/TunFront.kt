@@ -37,7 +37,7 @@ object TunFront {
     val exe: File get() = Paths.binFile(EXE)
     fun available() = exe.exists()
 
-    private val cfgFile get() = File(Paths.data, "tun-run.json")
+    val cfgFile: File get() = File(Paths.data, "tun-run.json")
     private val cacheFile get() = File(Paths.data, "tun-cache.db")
     private val pidFile get() = File(Paths.state, "tun.pid")
 
